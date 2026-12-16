@@ -5,6 +5,8 @@
 [![Test](https://github.com/anto294/VCDPlayer/actions/workflows/test.yml/badge.svg)](https://github.com/anto294/VCDPlayer/actions/workflows/test.yml)
 [![CodeQL](https://github.com/anto294/VCDPlayer/actions/workflows/codeql.yml/badge.svg)](https://github.com/anto294/VCDPlayer/actions/workflows/codeql.yml)
 
+**Website:** [drsprojects.app/vcd-player](https://drsprojects.app/vcd-player/) · **Docs:** [docs.drsprojects.app/vcd-player](https://docs.drsprojects.app/vcd-player/)
+
 A cross-platform desktop player for Video CDs (VCD), built with Qt6 and
 [libmpv](https://mpv.io/). Windows and Linux are built, packaged and tested
 in CI (see [Prebuilt builds](#prebuilt-builds)); macOS is also built in CI
