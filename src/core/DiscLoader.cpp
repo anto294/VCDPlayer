@@ -4,6 +4,7 @@
 #include <regex>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 #include "Cdxa.h"
 #include "DiscError.h"
@@ -37,19 +38,25 @@ bool inImage(const DiscImage& image, int64_t lba) {
 }  // namespace
 
 LoadedDisc loadDisc(const std::string& cuePath) {
-  LoadedDisc out;
-  out.disc = parseCue(cuePath);
-  // Every reader below assumes raw 2352-byte sectors (sync + header +
-  // subheader + payload). A MODE2/2336 or MODE1/2048 image would still
-  // "load" and then stream garbage, so refuse it up front instead.
-  for (const Track& t : out.disc.tracks) {
+  Disc disc = parseCue(cuePath);
+  // Every reader in loadDisc() assumes raw 2352-byte sectors (sync +
+  // header + subheader + payload). A MODE2/2336 or MODE1/2048 image would
+  // still "load" and then stream garbage, so refuse it up front instead.
+  for (const Track& t : disc.tracks) {
     if (t.sectorSize != kSectorSize) {
       throw DiscError(DiscError::Code::UnsupportedFormat,
                       "Track " + std::to_string(t.number) + " uses " + t.mode +
                           ": only raw 2352-byte sector images (MODE2/2352) are supported.");
     }
   }
-  out.image = imageLayout(out.disc);
+  DiscImage image = imageLayout(disc);
+  return loadDisc(std::move(disc), std::move(image));
+}
+
+LoadedDisc loadDisc(Disc disc, DiscImage image) {
+  LoadedDisc out;
+  out.disc = std::move(disc);
+  out.image = std::move(image);
 
   CdxaReader fsReader = CdxaReader::open(out.image);
   const PvdInfo pvd = readPvd(fsReader);

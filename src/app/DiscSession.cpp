@@ -1,9 +1,16 @@
 #include "DiscSession.h"
 
+#include <QThread>
+#include <memory>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 #include "../core/DiscError.h"
 #include "../mpv/MpvPlayer.h"
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+#include "../drive/CdDrive.h"
+#endif
 
 DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), player_(player) {
   registry_.installOn(player_->handle());
@@ -39,24 +46,77 @@ QString DiscSession::describe(vcd::DiscError::Code code) {
       return tr("This doesn't look like a Video CD.");
     case Code::CorruptImage:
       return tr("The disc image is damaged or incomplete.");
+    case Code::NoDisc:
+      return tr("There's no disc in the drive, or it isn't ready yet.");
+    case Code::DriveUnreadable:
+      return tr("The drive can't be opened, or can't read the disc in it.");
   }
   return {};
 }
 
+QString DiscSession::errorText(const vcd::DiscError& e) {
+  return tr("%1\n\nDetails: %2").arg(describe(e.code()), QString::fromStdString(e.detail()));
+}
+
 bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
+  ++openGeneration_;
   vcd::LoadedDisc loaded;
   try {
     loaded = vcd::loadDisc(cuePath.toStdString());
   } catch (const vcd::DiscError& e) {
-    if (errorMessage) {
-      *errorMessage = tr("%1\n\nDetails: %2").arg(describe(e.code()), QString::fromStdString(e.detail()));
-    }
+    if (errorMessage) *errorMessage = errorText(e);
     return false;
   } catch (const std::exception& e) {
     if (errorMessage) *errorMessage = QString::fromUtf8(e.what());
     return false;
   }
+  adopt(std::move(loaded), cuePath, false);
+  return true;
+}
 
+void DiscSession::openDrive(const QString& device) {
+  const int generation = ++openGeneration_;
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+  struct Result {
+    std::optional<vcd::LoadedDisc> disc;
+    std::optional<vcd::DiscError> error;
+    std::string failure;
+  };
+  // Shared with the worker, which never touches `this`: the session may be
+  // gone, or busy with another disc, by the time it's done.
+  auto result = std::make_shared<Result>();
+  QThread* worker = QThread::create([result, path = device.toStdString()]() {
+    try {
+      result->disc = vcd::loadDiscFromDrive(path);
+    } catch (const vcd::DiscError& e) {
+      result->error = e;
+    } catch (const std::exception& e) {
+      result->failure = e.what();
+    }
+  });
+  connect(worker, &QThread::finished, this, [this, worker, result, generation, device]() {
+    worker->deleteLater();
+    if (generation != openGeneration_) {
+      emit driveOpenFinished(false, {});
+      return;
+    }
+    if (!result->disc) {
+      emit driveOpenFinished(false,
+                             result->error ? errorText(*result->error) : QString::fromStdString(result->failure));
+      return;
+    }
+    adopt(std::move(*result->disc), device, true);
+    emit driveOpenFinished(true, {});
+  });
+  worker->start();
+#else
+  (void)generation;
+  (void)device;
+  emit driveOpenFinished(false, tr("This build of VCD Player can't play discs from a drive."));
+#endif
+}
+
+void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool fromDrive) {
   cancelAllTimeouts();
   // The new engine knows nothing of what the old one loaded, so it could
   // not stop it (e.g. a disc that ends at once, or during the resume
@@ -67,7 +127,8 @@ bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
   pbc_.reset();
   failedItemsInARow_ = 0;
   disc_ = std::move(loaded);
-  cuePath_ = cuePath;
+  source_ = source;
+  fromDrive_ = fromDrive;
 
   pbc_ = std::make_unique<vcd::PbcEngine>(disc_->info, disc_->entriesFile, disc_->lot, disc_->psd, disc_->trackStreams,
                                           disc_->segmentStreams, this, this);
@@ -77,7 +138,6 @@ bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
 
   emit discLoaded(QString::fromStdString(disc_->volumeId), disc_->info.pbcEnabled,
                   static_cast<int>(disc_->entriesFile.entries.size()));
-  return true;
 }
 
 void DiscSession::start() {

@@ -68,6 +68,17 @@ class MainWindow : public QMainWindow {
   void showContextMenuAt(const QPoint& globalPos);
 
   void openDiscDialog();
+  // "Open from drive": a submenu of parent listing the CD/DVD drives,
+  // filled each time it opens (drives come and go: USB).
+  void addDriveMenu(QMenu* parent);
+  // Opens the disc in a drive; DiscSession reads it in the background and
+  // onDriveOpenFinished() takes it from there.
+  void openDrive(const QString& device);
+  void onDriveOpenFinished(bool ok, const QString& errorMessage);
+  // What a resume point of the open disc is saved under: the .cue's path,
+  // or for a disc in a drive (whichever drive, and it can be swapped for
+  // another) its volume name and size.
+  QString resumeKey() const;
   // File > Recent discs: the last kMaxRecentDiscs .cue files opened
   // successfully, most recent first ("recentDiscs" setting).
   void addRecentDisc(const QString& cuePath);
@@ -78,7 +89,7 @@ class MainWindow : public QMainWindow {
   void saveResumePoint();
   // "Go to chapter": one entry per ENTRIES.VCD entry of the open disc.
   void fillChapterMenu(QMenu* menu);
-  bool offerResume(const QString& cuePath);
+  bool offerResume(const QString& path);  // path: a resumeKey()
   void sendRemoteButton(vcd::RemoteButton btn, int number = 0);
   // Space bar: Play if paused/stopped/ended, Pause if playing.
   void togglePlayPause();
@@ -165,7 +176,8 @@ class MainWindow : public QMainWindow {
   bool showTimeLabelSetting_ = true;
 
   QString currentDiscTitle_;
-  QString currentDiscFileName_;  // basename of the opened .cue, for the window title
+  QString currentDiscName_;  // the .cue's file name, or the disc's name and drive: for the window title
+  QString currentStatus_;    // the disc's status line, shown again after a drive open fails
   double lastDuration_ = 0.0;
   bool seekDragging_ = false;
 

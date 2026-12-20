@@ -80,6 +80,7 @@ jobs:
             qt6-base:p
             qt6-tools:p
             mpv:p
+            libcdio:p
             ccache:p
 
       - name: Cache ccache
@@ -160,7 +161,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential cmake ninja-build pkg-config ccache \
-            qt6-base-dev qt6-tools-dev qt6-l10n-tools libmpv-dev \
+            qt6-base-dev qt6-tools-dev qt6-l10n-tools libmpv-dev libcdio-dev \
             qt6-wayland fuse libfuse2 desktop-file-utils
 
       - name: Cache ccache
@@ -254,7 +255,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-      # The dependency modules (FFmpeg, libass, libplacebo, mpv) only
+      # The dependency modules (FFmpeg, libass, libplacebo, mpv, libcdio) only
       # rebuild when the manifest changes.
       - name: Cache flatpak-builder state
         uses: actions/cache@v6
@@ -297,7 +298,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install dependencies
-        run: brew install qt cmake ninja pkg-config mpv ccache
+        run: brew install qt cmake ninja pkg-config mpv libcdio ccache
 
       # Homebrew's mpv.pc requires libarchive, which Homebrew installs
       # keg-only (off pkg-config's search path). Without its .pc file

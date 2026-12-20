@@ -13,7 +13,8 @@
 namespace vcd {
 
 // Registers a custom URI protocol ("vcdxa://<id>") on an mpv_handle that
-// demuxes a .bin file's Form2 sectors on the fly, in place of a local HTTP
+// demuxes the Form2 sectors of a .bin file (or of a disc in a drive) on
+// the fly, in place of a local HTTP
 // server: mpv reads the MPEG-PS payload bytes of a track/segment item
 // directly, via mpv_stream_cb_add_ro.
 //

@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   unit:
-    # vcdcore (disc-image parsing + PBC engine) and its unit tests only:
-    # VCDPLAYER_BUILD_APP=OFF skips Qt and libmpv entirely, so this needs
-    # nothing beyond a compiler. Run under AddressSanitizer + UBSan, with
+    # vcdcore (disc-image parsing + PBC engine), vcddrive (CD drives) and
+    # their unit tests only: VCDPLAYER_BUILD_APP=OFF skips Qt and libmpv
+    # entirely, so this needs nothing beyond a compiler and libcdio. Run under AddressSanitizer + UBSan, with
     # recovery off, so any out-of-bounds read or UB in the parsers fails the
     # job instead of just being printed.
     name: Unit tests (ASan + UBSan)
@@ -25,6 +25,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install libcdio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcdio-dev
 
       - name: Configure
         run: >-

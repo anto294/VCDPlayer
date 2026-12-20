@@ -5,6 +5,14 @@ Notable changes to VCD Player, release by release. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- **File > Open from drive**: Video CDs played straight from a CD/DVD
+  drive, through libcdio (a new build dependency). Resume and disc
+  information work for them too; a scratched sector glitches the picture
+  instead of skipping the rest of the track. The Flatpak now has device
+  access for this.
+
 ### Removed
 
 - CI: the optional automated PR review workflow (it needed an

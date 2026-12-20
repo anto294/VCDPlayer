@@ -45,6 +45,9 @@
 #ifdef VCDPLAYER_HAVE_MPRIS
 #include "../app/Mpris.h"
 #endif
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+#include "../drive/CdDrive.h"
+#endif
 #include "../mpv/MpvPlayer.h"
 #include "RemotePanel.h"
 #include "VideoWidget.h"
@@ -395,6 +398,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     currentDiscTitle_ = volumeId.isEmpty() ? tr("Disc") : volumeId;
     const QString status = pbcEnabled ? tr("PBC active · %1 chapters").arg(chapters)
                                       : tr("Sequential playback · %1 chapters").arg(chapters);
+    currentStatus_ = status;
     remote_->setDiscInfo(currentDiscTitle_, status);
     updateMpris();
   });
@@ -419,8 +423,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
       case Kind::Loading:
         return;
     }
+    currentStatus_ = status;
     remote_->setDiscInfo(currentDiscTitle_, status);
   });
+  connect(session_, &DiscSession::driveOpenFinished, this, &MainWindow::onDriveOpenFinished);
 
   applyViewSettingsToUi();
 }
@@ -474,6 +480,7 @@ void MainWindow::buildFileMenu() {
   QAction* openAction = fileMenu->addAction(tr("Open disc…"));
   openAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+O")));
   connect(openAction, &QAction::triggered, this, &MainWindow::openDiscDialog);
+  addDriveMenu(fileMenu);
   QMenu* recentMenu = fileMenu->addMenu(tr("Recent discs"));
   recentMenu->setToolTipsVisible(true);
   // Filled on every open, so it reflects discs opened since (and files
@@ -771,6 +778,7 @@ QMenu* MainWindow::buildContextMenu() {
   menu->addSeparator();
 
   connect(menu->addAction(tr("Open disc…")), &QAction::triggered, this, &MainWindow::openDiscDialog);
+  addDriveMenu(menu);
   menu->addSeparator();
   connect(menu->addAction(tr("Exit")), &QAction::triggered, this, &MainWindow::close);
 
@@ -785,6 +793,60 @@ void MainWindow::openDiscDialog() {
   const QString path =
       QFileDialog::getOpenFileName(this, tr("Open VCD disc (.cue)"), QString(), tr("CUE files (*.cue)"));
   if (!path.isEmpty()) openDiscPath(path);
+}
+
+void MainWindow::addDriveMenu(QMenu* parent) {
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+  QMenu* menu = parent->addMenu(tr("Open from drive"));
+  connect(menu, &QMenu::aboutToShow, this, [this, menu]() {
+    menu->clear();
+    const std::vector<vcd::DriveInfo> drives = vcd::listDrives();
+    if (drives.empty()) {
+      menu->addAction(tr("No CD/DVD drive found"))->setEnabled(false);
+      return;
+    }
+    for (const vcd::DriveInfo& drive : drives) {
+      const QString device = QString::fromStdString(drive.device);
+      const QString text =
+          drive.model.empty() ? device : QStringLiteral("%1 (%2)").arg(QString::fromStdString(drive.model), device);
+      connect(menu->addAction(text), &QAction::triggered, this, [this, device]() { openDrive(device); });
+    }
+  });
+#else
+  (void)parent;
+#endif
+}
+
+void MainWindow::openDrive(const QString& device) {
+  // The busy cursor is popped by onDriveOpenFinished(), which follows
+  // every openDrive() exactly once.
+  saveResumePoint();  // for the disc being replaced, if any
+  QGuiApplication::setOverrideCursor(Qt::BusyCursor);
+  remote_->setStatus(tr("Reading the disc in %1…").arg(device));
+  session_->openDrive(device);
+}
+
+void MainWindow::onDriveOpenFinished(bool ok, const QString& errorMessage) {
+  QGuiApplication::restoreOverrideCursor();
+  if (!ok) {
+    if (errorMessage.isEmpty()) return;  // superseded by a later open, which reports for itself
+    // The disc open before (if any) is still loaded and playing.
+    remote_->setStatus(session_->disc() ? currentStatus_ : QStringLiteral("—"));
+    QMessageBox::critical(this, tr("Error opening disc"), errorMessage);
+    return;
+  }
+  const QString volume = QString::fromStdString(session_->disc()->volumeId).trimmed();
+  currentDiscName_ = volume.isEmpty() ? session_->source() : QStringLiteral("%1 (%2)").arg(volume, session_->source());
+  updateWindowTitle();
+  if (!offerResume(resumeKey())) session_->start();
+}
+
+QString MainWindow::resumeKey() const {
+  const vcd::LoadedDisc* disc = session_->disc();
+  if (!disc) return {};
+  if (!session_->isFromDrive()) return QFileInfo(session_->source()).absoluteFilePath();
+  const int64_t sectors = disc->image.regions.empty() ? 0 : disc->image.regions.back().count;
+  return QStringLiteral("disc:%1:%2").arg(QString::fromStdString(disc->volumeId).trimmed()).arg(sectors);
 }
 
 void MainWindow::addRecentDisc(const QString& cuePath) {
@@ -853,7 +915,7 @@ QVariantList withoutDisc(QVariantList list, const QString& path) {
 
 void MainWindow::saveResumePoint() {
   if (!session_->disc()) return;
-  const QString path = QFileInfo(session_->cuePath()).absoluteFilePath();
+  const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
 
   const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
@@ -876,8 +938,7 @@ void MainWindow::saveResumePoint() {
   QSettings().setValue(QStringLiteral("resume"), list);
 }
 
-bool MainWindow::offerResume(const QString& cuePath) {
-  const QString path = QFileInfo(cuePath).absoluteFilePath();
+bool MainWindow::offerResume(const QString& path) {
   for (const QVariant& v : loadResumeList()) {
     const QVariantMap m = v.toMap();
     if (m.value(QStringLiteral("path")).toString() != path) continue;
@@ -905,15 +966,16 @@ void MainWindow::openDiscPath(const QString& cuePath) {
   QString error;
   if (!session_->openDiscPath(cuePath, &error)) {
     // The disc open before (if any) is still loaded and playing: leave its
-    // title and status alone.
-    if (!session_->disc()) remote_->setStatus(QStringLiteral("—"));
+    // title alone, and its status (a drive open this superseded may have
+    // replaced it).
+    remote_->setStatus(session_->disc() ? currentStatus_ : QStringLiteral("—"));
     QMessageBox::critical(this, tr("Error opening disc"), error);
     return;
   }
-  currentDiscFileName_ = QFileInfo(cuePath).fileName();
+  currentDiscName_ = QFileInfo(cuePath).fileName();
   updateWindowTitle();
   addRecentDisc(cuePath);
-  if (!offerResume(cuePath)) session_->start();
+  if (!offerResume(resumeKey())) session_->start();
 }
 
 void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) { session_->sendRemoteButton(btn, number); }
@@ -1023,7 +1085,8 @@ void MainWindow::showDiscInfoDialog() {
 
   const vcd::VcdInfo& info = disc->info;
   QString rows;
-  rows += row(tr("File"), QDir::toNativeSeparators(session_->cuePath()).toHtmlEscaped());
+  rows += row(session_->isFromDrive() ? tr("Drive") : tr("File"),
+              QDir::toNativeSeparators(session_->source()).toHtmlEscaped());
   rows += row(tr("Volume"), text(disc->volumeId));
   if (!text(info.album).isEmpty()) {
     rows += row(tr("Album"), info.totalCds > 1
@@ -1200,7 +1263,7 @@ void MainWindow::updateOverlayPositions() {
 }
 
 void MainWindow::updateWindowTitle() {
-  const QString suffix = currentDiscFileName_.isEmpty() ? tr("No disc") : currentDiscFileName_;
+  const QString suffix = currentDiscName_.isEmpty() ? tr("No disc") : currentDiscName_;
   setWindowTitle(QStringLiteral("VCD Player - %1").arg(suffix));
 }
 

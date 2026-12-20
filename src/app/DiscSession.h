@@ -29,8 +29,13 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
 
   // Opens a VCD disc from its .cue, ready for start() or resume(). On error
   // returns false and fills errorMessage (if not nullptr) with a
-  // human-readable message.
+  // human-readable message. Supersedes an openDrive() still in progress.
   bool openDiscPath(const QString& cuePath, QString* errorMessage);
+  // Opens the Video CD in a CD/DVD drive (a device of vcd::listDrives()).
+  // Reading it takes seconds (spin-up, seeks), so that happens on a thread
+  // of its own; driveOpenFinished() follows, once per call. A later open,
+  // from a drive or a .cue, supersedes this one.
+  void openDrive(const QString& device);
   // Starts the open disc from the beginning (its PBC entry point).
   void start();
 
@@ -42,7 +47,9 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // The open disc's parsed structure (nullptr if none): for the chapter
   // list and the Disc information dialog.
   const vcd::LoadedDisc* disc() const { return disc_ ? &*disc_ : nullptr; }
-  QString cuePath() const { return cuePath_; }
+  // Where the open disc comes from: its .cue, or its drive's device.
+  QString source() const { return source_; }
+  bool isFromDrive() const { return fromDrive_; }
   // Plays from ENTRIES.VCD entry `index` (see PbcEngine::jumpToEntry()).
   void jumpToChapter(int index);
   // Resume support (see PbcEngine::ResumePoint): the point is saved along
@@ -56,6 +63,9 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // firstChoice: number of the first menu choice (choices are numbered
   // firstChoice .. firstChoice + choiceCount - 1).
   void stateChanged(int kind, int choiceCount, int firstChoice);
+  // The end of an openDrive(): ok, or a human-readable errorMessage. Both
+  // false and empty if a later open superseded it.
+  void driveOpenFinished(bool ok, QString errorMessage);
 
  private:
   // vcd::IPlaybackSink
@@ -72,14 +82,22 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void onMpvPropertyChanged(const QString& name, const QVariant& value);
   void onMpvEndFile(int reason, qint64 playlistEntryId);
 
+  // Makes a freshly loaded disc the open one, ready for start().
+  void adopt(vcd::LoadedDisc loaded, const QString& source, bool fromDrive);
+
   // Translated, user-facing sentence for a disc-loading failure kind.
   static QString describe(vcd::DiscError::Code code);
+  // That sentence and the error's untranslated details under it.
+  static QString errorText(const vcd::DiscError& e);
 
   MpvPlayer* player_;
   vcd::VcdStreamRegistry registry_;
   std::unique_ptr<vcd::PbcEngine> pbc_;
   std::optional<vcd::LoadedDisc> disc_;
-  QString cuePath_;
+  QString source_;
+  bool fromDrive_ = false;
+  // Counts opens, so an openDrive() can tell it was superseded.
+  int openGeneration_ = 0;
   struct PendingTimer {
     QTimer* timer = nullptr;
     std::function<void()> cb;

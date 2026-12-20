@@ -34,6 +34,11 @@ int64_t ftell64(FILE* fp) {
 
 CdxaReader CdxaReader::open(const DiscImage& image) {
   CdxaReader reader;
+  reader.regions_ = image.regions;
+  if (image.openDevice) {
+    reader.device_ = image.openDevice();
+    return reader;
+  }
   for (const std::string& path : image.files) {
 #ifdef _WIN32
     FILE* fp = _wfopen(pathFromUtf8(path).c_str(), L"rb");
@@ -48,7 +53,6 @@ CdxaReader CdxaReader::open(const DiscImage& image) {
     }
     reader.files_.push_back(fp);
   }
-  reader.regions_ = image.regions;
   return reader;
 }
 
@@ -68,6 +72,7 @@ CdxaReader& CdxaReader::operator=(CdxaReader&& other) noexcept {
     close();
     files_ = std::move(other.files_);
     regions_ = std::move(other.regions_);
+    device_ = std::move(other.device_);
     other.files_.clear();
   }
   return *this;
@@ -78,6 +83,7 @@ CdxaReader::~CdxaReader() { close(); }
 void CdxaReader::close() {
   for (FILE* fp : files_) std::fclose(fp);
   files_.clear();
+  device_.reset();
 }
 
 const ImageRegion& CdxaReader::regionFor(int64_t lba) const {
@@ -106,6 +112,10 @@ void CdxaReader::checkRange(int64_t lba, int64_t count) const {
 
 void CdxaReader::readSectorRaw(int64_t lba, uint8_t* out) {
   const ImageRegion& r = regionFor(lba);
+  if (device_) {
+    device_->read(lba, 1, out);
+    return;
+  }
   FILE* fp = files_.at(r.fileIndex);
   if (fseek64(fp, (r.fileLba + (lba - r.isoLba)) * kSectorSize, SEEK_SET) != 0) {
     throw DiscError(DiscError::Code::BinUnreadable, "Seek failed in .bin file.");
@@ -157,9 +167,15 @@ std::vector<uint8_t> CdxaReader::readForm2Range(int64_t lba, int64_t count) {
   std::vector<uint8_t> raw(static_cast<size_t>(count) * kSectorSize);
   int64_t done = 0;
   while (done < count) {
-    // One fread per run of sectors stored contiguously in the same file.
+    // One read per run of sectors stored contiguously in the same file (a
+    // drive holds the whole disc in one run).
     const ImageRegion& r = regionFor(lba + done);
     const int64_t n = std::min(count - done, r.isoLba + r.count - (lba + done));
+    if (device_) {
+      device_->read(lba + done, n, raw.data() + done * kSectorSize);
+      done += n;
+      continue;
+    }
     FILE* fp = files_.at(r.fileIndex);
     if (fseek64(fp, (r.fileLba + (lba + done - r.isoLba)) * kSectorSize, SEEK_SET) != 0) {
       throw DiscError(DiscError::Code::BinUnreadable, "Seek failed in .bin file.");

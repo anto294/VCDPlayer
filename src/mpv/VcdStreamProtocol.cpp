@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 #include "../core/Cdxa.h"
 
@@ -20,7 +23,30 @@ struct StreamCookie {
   int64_t lba = 0;
   int64_t totalBytes = 0;
   int64_t pos = 0;
+  bool fromDrive = false;  // a real disc: see readSkippingBadSectors()
 };
+
+// A scratch on a disc in a drive: read the sectors one by one and leave
+// the unreadable ones as zeros, which the MPEG decoder skips over to the
+// next start code, as a hardware player would, rather than failing the
+// read and with it the rest of the item. Fails only if none of them can be
+// read (the disc was ejected, say).
+std::optional<std::vector<uint8_t>> readSkippingBadSectors(CdxaReader& reader, int64_t lba, int64_t count) {
+  std::vector<uint8_t> data(static_cast<size_t>(count) * kForm2DataSize, 0);
+  bool any = false;
+  for (int64_t i = 0; i < count; i++) {
+    try {
+      const std::vector<uint8_t> one = reader.readForm2Range(lba + i, 1);
+      std::memcpy(data.data() + i * kForm2DataSize, one.data(), kForm2DataSize);
+      any = true;
+      // Left as zeros: that's the handling (see above).
+      // NOLINTNEXTLINE(bugprone-empty-catch)
+    } catch (const std::exception&) {
+    }
+  }
+  if (!any) return std::nullopt;
+  return data;
+}
 
 int64_t ReadCb(void* cookieRaw, char* buf, uint64_t nbytes) {
   auto* c = static_cast<StreamCookie*>(cookieRaw);
@@ -35,7 +61,16 @@ int64_t ReadCb(void* cookieRaw, char* buf, uint64_t nbytes) {
     // for tens of KB at a time.
     const int64_t firstSector = c->pos / kForm2DataSize;
     const int64_t lastSector = (c->pos + static_cast<int64_t>(remaining) - 1) / kForm2DataSize;
-    const std::vector<uint8_t> data = c->reader.readForm2Range(c->lba + firstSector, lastSector - firstSector + 1);
+    std::vector<uint8_t> data;
+    try {
+      data = c->reader.readForm2Range(c->lba + firstSector, lastSector - firstSector + 1);
+    } catch (const std::exception&) {
+      if (!c->fromDrive) throw;
+      std::optional<std::vector<uint8_t>> salvaged =
+          readSkippingBadSectors(c->reader, c->lba + firstSector, lastSector - firstSector + 1);
+      if (!salvaged) throw;
+      data = std::move(*salvaged);
+    }
     std::memcpy(buf, data.data() + (c->pos - firstSector * kForm2DataSize), remaining);
     written = remaining;
   } catch (const std::exception&) {
@@ -85,6 +120,7 @@ int OpenCb(void* userData, char* uri, mpv_stream_cb_info* info) {
     return MPV_ERROR_LOADING_FAILED;
   }
   cookie->lba = def->lba;
+  cookie->fromDrive = static_cast<bool>(def->image.openDevice);
   cookie->totalBytes = def->sectorCount * kForm2DataSize;
   cookie->pos = 0;
 

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -47,18 +49,40 @@ struct ImageRegion {
   int64_t count = 0;     // number of sectors
 };
 
+// Raw sectors from somewhere other than image files: a disc in a drive
+// (see src/drive/CdDrive.h). The core itself only ever reads through this
+// interface, so it needs no drive library.
+class SectorSource {
+ public:
+  SectorSource() = default;
+  SectorSource(const SectorSource&) = delete;
+  SectorSource& operator=(const SectorSource&) = delete;
+  virtual ~SectorSource() = default;
+
+  // Reads `count` whole raw sectors (kSectorSize bytes each: sync, header,
+  // subheader, payload) from ISO LBA `lba` on into out. Throws DiscError if
+  // a sector can't be read.
+  virtual void read(int64_t lba, int64_t count, uint8_t* out) = 0;
+};
+
 // The image file(s) of a disc plus where each of its ISO sectors lives.
 struct DiscImage {
   std::vector<std::string> files;
   std::vector<ImageRegion> regions;  // sorted by isoLba, non-overlapping
+
+  // Set for a disc in a drive, instead of files: opens a new reader of its
+  // sectors. Every CdxaReader opens its own, since mpv reads each stream on
+  // a thread of its own. `regions` then says which ISO LBAs the disc holds
+  // (fileIndex and fileLba are unused).
+  std::function<std::unique_ptr<SectorSource>()> openDevice;
 };
 
 // Reads/interprets raw CD-XA sectors (2352 bytes) of a disc image, addressed
 // by ISO LBA.
 class CdxaReader {
  public:
-  // Opens every file of the image. Throws std::runtime_error if one can't
-  // be opened.
+  // Opens every file of the image, or its device (DiscImage::openDevice).
+  // Throws std::runtime_error if one can't be opened.
   static CdxaReader open(const DiscImage& image);
 
   // Single .bin whose sector N is ISO LBA N (no pregaps, no extra files).
@@ -102,6 +126,7 @@ class CdxaReader {
 
   std::vector<FILE*> files_;
   std::vector<ImageRegion> regions_;
+  std::unique_ptr<SectorSource> device_;  // set instead of files_ for a disc in a drive
 };
 
 }  // namespace vcd

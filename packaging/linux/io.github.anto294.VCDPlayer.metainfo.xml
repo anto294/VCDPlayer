@@ -11,8 +11,8 @@
   </developer>
   <description>
     <p>
-      A player for Video CD disc images (.cue/.bin) that behaves like a
-      hardware VCD player: it follows the disc's own menus (PBC, Playback
+      A player for Video CDs, from a CD/DVD drive or as disc images
+      (.cue/.bin), that behaves like a hardware VCD player: it follows the disc's own menus (PBC, Playback
       Control), so you pick items with the number keys of an on-screen
       remote control.
     </p>

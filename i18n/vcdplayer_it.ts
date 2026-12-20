@@ -4,37 +4,47 @@
 <context>
     <name>DiscSession</name>
     <message>
-        <location filename="../src/app/DiscSession.cpp" line="29"/>
+        <location filename="../src/app/DiscSession.cpp" line="38"/>
         <source>The .cue file can&apos;t be opened.</source>
         <translation>Impossibile aprire il file .cue.</translation>
     </message>
     <message>
-        <location filename="../src/app/DiscSession.cpp" line="31"/>
+        <location filename="../src/app/DiscSession.cpp" line="40"/>
         <source>The .cue file isn&apos;t valid.</source>
         <translation>Il file .cue non è valido.</translation>
     </message>
     <message>
-        <location filename="../src/app/DiscSession.cpp" line="33"/>
+        <location filename="../src/app/DiscSession.cpp" line="42"/>
         <source>The disc image (.bin) is missing or can&apos;t be read. It must be in the same folder as the .cue.</source>
         <translation>L&apos;immagine del disco (.bin) manca o non è leggibile. Deve trovarsi nella stessa cartella del .cue.</translation>
     </message>
     <message>
-        <location filename="../src/app/DiscSession.cpp" line="35"/>
+        <location filename="../src/app/DiscSession.cpp" line="44"/>
         <source>This disc image format isn&apos;t supported.</source>
         <translation>Questo formato di immagine disco non è supportato.</translation>
     </message>
     <message>
-        <location filename="../src/app/DiscSession.cpp" line="37"/>
+        <location filename="../src/app/DiscSession.cpp" line="46"/>
         <source>This doesn&apos;t look like a Video CD.</source>
         <translation>Questo non sembra un Video CD.</translation>
     </message>
     <message>
-        <location filename="../src/app/DiscSession.cpp" line="39"/>
+        <location filename="../src/app/DiscSession.cpp" line="48"/>
         <source>The disc image is damaged or incomplete.</source>
         <translation>L&apos;immagine del disco è danneggiata o incompleta.</translation>
     </message>
     <message>
         <location filename="../src/app/DiscSession.cpp" line="50"/>
+        <source>There&apos;s no disc in the drive, or it isn&apos;t ready yet.</source>
+        <translation>Non c&apos;è nessun disco nel lettore, oppure non è ancora pronto.</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DiscSession.cpp" line="52"/>
+        <source>The drive can&apos;t be opened, or can&apos;t read the disc in it.</source>
+        <translation>Impossibile aprire il lettore, o leggere il disco che contiene.</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DiscSession.cpp" line="58"/>
         <source>%1
 
 Details: %2</source>
@@ -42,492 +52,518 @@ Details: %2</source>
 
 Dettagli: %2</translation>
     </message>
+    <message>
+        <location filename="../src/app/DiscSession.cpp" line="115"/>
+        <source>This build of VCD Player can&apos;t play discs from a drive.</source>
+        <translation>Questa versione di VCD Player non può riprodurre dischi da un lettore.</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1196"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1266"/>
         <source>No disc</source>
         <translation>Nessun disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="388"/>
+        <location filename="../src/ui/MainWindow.cpp" line="398"/>
         <source>Disc</source>
         <translation>Disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="389"/>
+        <location filename="../src/ui/MainWindow.cpp" line="399"/>
         <source>PBC active · %1 chapters</source>
         <translation>PBC attivo · %1 capitoli</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="390"/>
+        <location filename="../src/ui/MainWindow.cpp" line="400"/>
         <source>Sequential playback · %1 chapters</source>
         <translation>Riproduzione sequenziale · %1 capitoli</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="401"/>
+        <location filename="../src/ui/MainWindow.cpp" line="412"/>
         <source>End of disc</source>
         <translation>Fine disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="410"/>
+        <location filename="../src/ui/MainWindow.cpp" line="421"/>
         <source>Playing</source>
         <translation>In riproduzione</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="466"/>
+        <location filename="../src/ui/MainWindow.cpp" line="479"/>
         <source>&amp;File</source>
         <translation>&amp;File</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="467"/>
-        <location filename="../src/ui/MainWindow.cpp" line="766"/>
+        <location filename="../src/ui/MainWindow.cpp" line="480"/>
+        <location filename="../src/ui/MainWindow.cpp" line="780"/>
         <source>Open disc…</source>
         <translation>Apri disco…</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="476"/>
-        <location filename="../src/ui/MainWindow.cpp" line="768"/>
+        <location filename="../src/ui/MainWindow.cpp" line="490"/>
+        <location filename="../src/ui/MainWindow.cpp" line="783"/>
         <source>Exit</source>
         <translation>Esci</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="481"/>
+        <location filename="../src/ui/MainWindow.cpp" line="495"/>
         <source>&amp;Playback</source>
         <translation>&amp;Riproduzione</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="485"/>
-        <location filename="../src/ui/MainWindow.cpp" line="698"/>
+        <location filename="../src/ui/MainWindow.cpp" line="499"/>
+        <location filename="../src/ui/MainWindow.cpp" line="712"/>
         <source>Play</source>
         <translation>Play</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="487"/>
-        <location filename="../src/ui/MainWindow.cpp" line="700"/>
+        <location filename="../src/ui/MainWindow.cpp" line="501"/>
+        <location filename="../src/ui/MainWindow.cpp" line="714"/>
         <source>Pause</source>
         <translation>Pausa</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="489"/>
-        <location filename="../src/ui/MainWindow.cpp" line="702"/>
+        <location filename="../src/ui/MainWindow.cpp" line="503"/>
+        <location filename="../src/ui/MainWindow.cpp" line="716"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="492"/>
-        <location filename="../src/ui/MainWindow.cpp" line="705"/>
+        <location filename="../src/ui/MainWindow.cpp" line="506"/>
+        <location filename="../src/ui/MainWindow.cpp" line="719"/>
         <source>Next chapter</source>
         <translation>Capitolo successivo</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="495"/>
-        <location filename="../src/ui/MainWindow.cpp" line="707"/>
+        <location filename="../src/ui/MainWindow.cpp" line="509"/>
+        <location filename="../src/ui/MainWindow.cpp" line="721"/>
         <source>Previous chapter</source>
         <translation>Capitolo precedente</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="498"/>
-        <location filename="../src/ui/MainWindow.cpp" line="709"/>
+        <location filename="../src/ui/MainWindow.cpp" line="512"/>
+        <location filename="../src/ui/MainWindow.cpp" line="723"/>
         <source>Disc menu</source>
         <translation>Menu disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="588"/>
-        <location filename="../src/ui/MainWindow.cpp" line="732"/>
+        <location filename="../src/ui/MainWindow.cpp" line="602"/>
+        <location filename="../src/ui/MainWindow.cpp" line="746"/>
         <source>Take screenshot</source>
         <translation>Cattura schermata</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="529"/>
+        <location filename="../src/ui/MainWindow.cpp" line="543"/>
         <source>&amp;Audio</source>
         <translation>&amp;Audio</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="103"/>
+        <location filename="../src/ui/MainWindow.cpp" line="106"/>
         <source>Off</source>
         <translation>Disattivato</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="105"/>
+        <location filename="../src/ui/MainWindow.cpp" line="108"/>
         <source>Anime4K — cartoons (restore + upscale)</source>
         <translation>Anime4K — cartoni animati (pulizia + upscaling)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="109"/>
+        <location filename="../src/ui/MainWindow.cpp" line="112"/>
         <source>FSRCNNX — live action</source>
         <translation>FSRCNNX — riprese dal vero</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="111"/>
+        <location filename="../src/ui/MainWindow.cpp" line="114"/>
         <source>RAVU — general purpose</source>
         <translation>RAVU — uso generale</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="112"/>
+        <location filename="../src/ui/MainWindow.cpp" line="115"/>
         <source>AMD FSR — fast</source>
         <translation>AMD FSR — veloce</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="113"/>
+        <location filename="../src/ui/MainWindow.cpp" line="116"/>
         <source>AMD CAS — sharpening only</source>
         <translation>AMD CAS — solo nitidezza</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="404"/>
+        <location filename="../src/ui/MainWindow.cpp" line="415"/>
         <source>Menu — choose %1–%2 with the number keys</source>
         <translation>Menu — scegli %1–%2 con i tasti numerici</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="407"/>
+        <location filename="../src/ui/MainWindow.cpp" line="418"/>
         <source>Stopped</source>
         <translation>Fermo</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="470"/>
+        <location filename="../src/ui/MainWindow.cpp" line="484"/>
         <source>Recent discs</source>
         <translation>Dischi recenti</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="482"/>
+        <location filename="../src/ui/MainWindow.cpp" line="496"/>
         <source>Play/Pause</source>
         <translation>Play/Pausa</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="501"/>
-        <location filename="../src/ui/MainWindow.cpp" line="711"/>
+        <location filename="../src/ui/MainWindow.cpp" line="515"/>
+        <location filename="../src/ui/MainWindow.cpp" line="725"/>
         <source>Go to chapter</source>
         <translation>Vai al capitolo</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="509"/>
+        <location filename="../src/ui/MainWindow.cpp" line="523"/>
         <source>No chapters</source>
         <translation>Nessun capitolo</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="520"/>
+        <location filename="../src/ui/MainWindow.cpp" line="534"/>
         <source>Chapter %1  (track %2, %3)</source>
         <translation>Capitolo %1  (traccia %2, %3)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="521"/>
+        <location filename="../src/ui/MainWindow.cpp" line="535"/>
         <source>Chapter %1  (track %2)</source>
         <translation>Capitolo %1  (traccia %2)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="530"/>
-        <location filename="../src/ui/MainWindow.cpp" line="715"/>
+        <location filename="../src/ui/MainWindow.cpp" line="544"/>
+        <location filename="../src/ui/MainWindow.cpp" line="729"/>
         <source>Volume up</source>
         <translation>Aumenta volume</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="536"/>
-        <location filename="../src/ui/MainWindow.cpp" line="719"/>
+        <location filename="../src/ui/MainWindow.cpp" line="550"/>
+        <location filename="../src/ui/MainWindow.cpp" line="733"/>
         <source>Volume down</source>
         <translation>Riduci volume</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="543"/>
-        <location filename="../src/ui/MainWindow.cpp" line="724"/>
+        <location filename="../src/ui/MainWindow.cpp" line="557"/>
+        <location filename="../src/ui/MainWindow.cpp" line="738"/>
         <source>Mute</source>
         <translation>Muto</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="548"/>
-        <location filename="../src/ui/MainWindow.cpp" line="729"/>
+        <location filename="../src/ui/MainWindow.cpp" line="562"/>
+        <location filename="../src/ui/MainWindow.cpp" line="743"/>
         <source>Channels (karaoke)</source>
         <translation>Canali (karaoke)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="556"/>
+        <location filename="../src/ui/MainWindow.cpp" line="570"/>
         <source>Stereo</source>
         <translation>Stereo</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="557"/>
+        <location filename="../src/ui/MainWindow.cpp" line="571"/>
         <source>Left channel only</source>
         <translation>Solo canale sinistro</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="558"/>
+        <location filename="../src/ui/MainWindow.cpp" line="572"/>
         <source>Right channel only</source>
         <translation>Solo canale destro</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="587"/>
+        <location filename="../src/ui/MainWindow.cpp" line="601"/>
         <source>&amp;View</source>
         <translation>&amp;Visualizza</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="592"/>
-        <location filename="../src/ui/MainWindow.cpp" line="735"/>
+        <location filename="../src/ui/MainWindow.cpp" line="606"/>
+        <location filename="../src/ui/MainWindow.cpp" line="749"/>
         <source>Fullscreen</source>
         <translation>Schermo intero</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="596"/>
-        <location filename="../src/ui/MainWindow.cpp" line="739"/>
+        <location filename="../src/ui/MainWindow.cpp" line="610"/>
+        <location filename="../src/ui/MainWindow.cpp" line="753"/>
         <source>Always on top</source>
         <translation>Sempre in primo piano</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="600"/>
-        <location filename="../src/ui/MainWindow.cpp" line="744"/>
+        <location filename="../src/ui/MainWindow.cpp" line="614"/>
+        <location filename="../src/ui/MainWindow.cpp" line="758"/>
         <source>Zoom</source>
         <translation>Zoom</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="601"/>
-        <location filename="../src/ui/MainWindow.cpp" line="745"/>
+        <location filename="../src/ui/MainWindow.cpp" line="615"/>
+        <location filename="../src/ui/MainWindow.cpp" line="759"/>
         <source>Zoom in</source>
         <translation>Aumenta zoom</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="604"/>
-        <location filename="../src/ui/MainWindow.cpp" line="746"/>
+        <location filename="../src/ui/MainWindow.cpp" line="618"/>
+        <location filename="../src/ui/MainWindow.cpp" line="760"/>
         <source>Zoom out</source>
         <translation>Riduci zoom</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="607"/>
-        <location filename="../src/ui/MainWindow.cpp" line="747"/>
+        <location filename="../src/ui/MainWindow.cpp" line="621"/>
+        <location filename="../src/ui/MainWindow.cpp" line="761"/>
         <source>Reset zoom</source>
         <translation>Reimposta zoom</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="611"/>
-        <location filename="../src/ui/MainWindow.cpp" line="751"/>
+        <location filename="../src/ui/MainWindow.cpp" line="625"/>
+        <location filename="../src/ui/MainWindow.cpp" line="765"/>
         <source>Progress bar</source>
         <translation>Barra di avanzamento</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="615"/>
-        <location filename="../src/ui/MainWindow.cpp" line="755"/>
+        <location filename="../src/ui/MainWindow.cpp" line="629"/>
+        <location filename="../src/ui/MainWindow.cpp" line="769"/>
         <source>Time label</source>
         <translation>Minutaggio</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="620"/>
-        <location filename="../src/ui/MainWindow.cpp" line="760"/>
+        <location filename="../src/ui/MainWindow.cpp" line="634"/>
+        <location filename="../src/ui/MainWindow.cpp" line="774"/>
         <source>Remote panel</source>
         <translation>Pannello comandi</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="627"/>
+        <location filename="../src/ui/MainWindow.cpp" line="641"/>
         <source>&amp;Language</source>
         <translation>&amp;Lingua</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="666"/>
-        <location filename="../src/ui/MainWindow.cpp" line="1069"/>
+        <location filename="../src/ui/MainWindow.cpp" line="680"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1139"/>
         <source>GPU upscaling</source>
         <translation>Upscaling GPU</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="686"/>
+        <location filename="../src/ui/MainWindow.cpp" line="700"/>
         <source>Disc information…</source>
         <translation>Informazioni sul disco…</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="714"/>
+        <location filename="../src/ui/MainWindow.cpp" line="728"/>
         <source>Audio</source>
         <translation>Audio</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="779"/>
+        <location filename="../src/ui/MainWindow.cpp" line="794"/>
         <source>Open VCD disc (.cue)</source>
         <translation>Apri disco VCD (.cue)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="779"/>
+        <location filename="../src/ui/MainWindow.cpp" line="794"/>
         <source>CUE files (*.cue)</source>
         <translation>File CUE (*.cue)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="903"/>
+        <location filename="../src/ui/MainWindow.cpp" line="800"/>
+        <source>Open from drive</source>
+        <translation>Apri da lettore</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="805"/>
+        <source>No CD/DVD drive found</source>
+        <translation>Nessun lettore CD/DVD trovato</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="825"/>
+        <source>Reading the disc in %1…</source>
+        <translation>Lettura del disco in %1…</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="835"/>
+        <location filename="../src/ui/MainWindow.cpp" line="972"/>
         <source>Error opening disc</source>
         <translation>Errore apertura disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="983"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1052"/>
         <source>Screenshot saved to %1</source>
         <translation>Schermata catturata in %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="685"/>
+        <location filename="../src/ui/MainWindow.cpp" line="699"/>
         <source>&amp;Info</source>
         <translation>&amp;Info</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="688"/>
-        <location filename="../src/ui/MainWindow.cpp" line="988"/>
+        <location filename="../src/ui/MainWindow.cpp" line="702"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1057"/>
         <source>About VCD Player</source>
         <translation>Informazioni su VCD Player</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="998"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1067"/>
         <source>Report an issue</source>
         <translation>Segnala un problema</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="643"/>
+        <location filename="../src/ui/MainWindow.cpp" line="657"/>
         <source>&amp;Advanced</source>
         <translation>&amp;Avanzate</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="644"/>
+        <location filename="../src/ui/MainWindow.cpp" line="658"/>
         <source>Rendering</source>
         <translation>Rendering</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="647"/>
+        <location filename="../src/ui/MainWindow.cpp" line="661"/>
         <source>Automatic (recommended)</source>
         <translation>Automatico (consigliato)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="652"/>
+        <location filename="../src/ui/MainWindow.cpp" line="666"/>
         <source>Software</source>
         <translation>Software</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="657"/>
+        <location filename="../src/ui/MainWindow.cpp" line="671"/>
         <source>Hardware (GPU)</source>
         <translation>Hardware (GPU)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="801"/>
+        <location filename="../src/ui/MainWindow.cpp" line="870"/>
         <source>No recent discs</source>
         <translation>Nessun disco recente</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="827"/>
+        <location filename="../src/ui/MainWindow.cpp" line="896"/>
         <source>Clear list</source>
         <translation>Svuota elenco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="886"/>
+        <location filename="../src/ui/MainWindow.cpp" line="954"/>
         <source>Resume playback</source>
         <translation>Riprendi la riproduzione</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="886"/>
+        <location filename="../src/ui/MainWindow.cpp" line="954"/>
         <source>Resume where you left off (%1)?</source>
         <translation>Riprendere da dove eri rimasto (%1)?</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1009"/>
-        <location filename="../src/ui/MainWindow.cpp" line="1045"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1078"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1115"/>
         <source>Disc information</source>
         <translation>Informazioni sul disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1009"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1078"/>
         <source>No disc is open.</source>
         <translation>Nessun disco aperto.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1019"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1088"/>
         <source>File</source>
         <translation>File</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1020"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1088"/>
+        <source>Drive</source>
+        <translation>Lettore</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1090"/>
         <source>Volume</source>
         <translation>Volume</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1022"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1092"/>
         <source>Album</source>
         <translation>Album</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1023"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1093"/>
         <source>%1 (disc %2 of %3)</source>
         <translation>%1 (disco %2 di %3)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1026"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1096"/>
         <source>Format</source>
         <translation>Formato</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1027"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1097"/>
         <source>Playback control (PBC)</source>
         <translation>Controllo di riproduzione (PBC)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1027"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1097"/>
         <source>Yes</source>
         <translation>Sì</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1027"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1097"/>
         <source>No</source>
         <translation>No</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1036"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1106"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1038"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1108"/>
         <source>Video tracks</source>
         <translation>Tracce video</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1038"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1108"/>
         <source>%1 (total %2)</source>
         <translation>%1 (totale %2)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1041"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1111"/>
         <source>Chapters</source>
         <translation>Capitoli</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1042"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1112"/>
         <source>Menu pictures and clips</source>
         <translation>Immagini e clip dei menu</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1056"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1126"/>
         <source>Restart required</source>
         <translation>Riavvio necessario</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1057"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1127"/>
         <source>The new rendering setting will take effect the next time VCD Player starts.</source>
         <translation>La nuova impostazione di rendering avrà effetto al prossimo avvio di VCD Player.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="665"/>
+        <location filename="../src/ui/MainWindow.cpp" line="679"/>
         <source>&amp;Experimental</source>
         <translation>&amp;Sperimentale</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="678"/>
+        <location filename="../src/ui/MainWindow.cpp" line="692"/>
         <source>CPU upscaling (sharpen, no GPU needed)</source>
         <translation>Upscaling CPU (nitidezza, senza GPU)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="993"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1062"/>
         <source>&lt;p&gt;A native Video CD player with full PBC (Playback Control) menu support.&lt;/p&gt;&lt;p&gt;Built with Qt %1 and libmpv.&lt;/p&gt;&lt;p&gt;Experimental GPU upscaling uses third-party mpv shaders: Anime4K, FSRCNNX, RAVU and AMD FidelityFX FSR/CAS (MIT and LGPL-3.0 licensed; see shaders/README.md).&lt;/p&gt;</source>
         <translation>&lt;p&gt;Un lettore Video CD nativo con supporto completo ai menu PBC (Playback Control).&lt;/p&gt;&lt;p&gt;Realizzato con Qt %1 e libmpv.&lt;/p&gt;&lt;p&gt;L&apos;upscaling GPU sperimentale usa shader mpv di terze parti: Anime4K, FSRCNNX, RAVU e AMD FidelityFX FSR/CAS (licenze MIT e LGPL-3.0; vedi shaders/README.md).&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1070"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1140"/>
         <source>GPU upscaling only has an effect with the Hardware (GPU) rendering backend, which isn&apos;t active right now. Switch to it from Advanced &gt; Rendering and restart VCD Player.</source>
         <translation>L&apos;upscaling GPU ha effetto solo con il rendering Hardware (GPU), che al momento non è attivo. Passa a Hardware da Avanzate &gt; Rendering e riavvia VCD Player.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1099"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1169"/>
         <source>CPU upscaling</source>
         <translation>Upscaling CPU</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1100"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1170"/>
         <source>CPU upscaling only affects mpv&apos;s Software rendering path; the Hardware (GPU) backend is active right now, so this has no visible effect until you switch back to Software from Advanced &gt; Rendering.</source>
         <translation>L&apos;upscaling CPU ha effetto solo sul rendering Software di mpv; al momento è attivo il rendering Hardware (GPU), quindi non avrà alcun effetto visibile finché non torni a Software da Avanzate &gt; Rendering.</translation>
     </message>
@@ -535,63 +571,63 @@ Dettagli: %2</translation>
 <context>
     <name>RemotePanel</name>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="43"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="148"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="47"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="153"/>
         <source>No disc</source>
         <translation>Nessun disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="58"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="149"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="62"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="154"/>
         <source>Open disc…</source>
         <translation>Apri disco…</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="65"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="150"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="69"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="155"/>
         <source>Menu</source>
         <translation>Menu</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="69"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="151"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="73"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="156"/>
         <source>Next chap.</source>
         <translation>Cap. succ.</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="106"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="152"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="110"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="157"/>
         <source>Play</source>
         <translation>Play</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="107"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="153"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="111"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="158"/>
         <source>Pause</source>
         <translation>Pausa</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="108"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="154"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="112"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="159"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="118"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="144"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="155"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="122"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="149"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="160"/>
         <source>Mute</source>
         <translation>Muto</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="144"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="155"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="149"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="160"/>
         <source>Unmute</source>
         <translation>Attiva audio</translation>
     </message>
     <message>
-        <location filename="../src/ui/RemotePanel.cpp" line="128"/>
-        <location filename="../src/ui/RemotePanel.cpp" line="156"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="133"/>
+        <location filename="../src/ui/RemotePanel.cpp" line="161"/>
         <source>Fullscreen</source>
         <translation>Schermo intero</translation>
     </message>

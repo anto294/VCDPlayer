@@ -137,6 +137,7 @@ class Image {
 
   int sectors() const { return static_cast<int>(data_.size() / 2352); }
   uint8_t* sector(int fileLba) { return data_.data() + static_cast<size_t>(fileLba) * 2352; }
+  const uint8_t* sector(int fileLba) const { return data_.data() + static_cast<size_t>(fileLba) * 2352; }
   uint8_t* form1Payload(int fileLba) { return sector(fileLba) + 24; }
 
   // Stamps the header of file sector `fileLba` as ISO LBA `isoLba`.

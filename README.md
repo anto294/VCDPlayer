@@ -13,7 +13,8 @@ in CI (see [Prebuilt builds](#prebuilt-builds)); macOS is also built in CI
 as a sanity check (Qt6 + mpv via Homebrew), but isn't packaged into a
 release artifact and isn't otherwise tested by hand.
 
-It reads a disc directly from its `.cue`/`.bin` image: parses the ISO9660
+It reads a disc directly from its `.cue`/`.bin` image, or from a CD/DVD
+drive (through [libcdio](https://www.gnu.org/software/libcdio/)): parses the ISO9660
 filesystem and PBC (PlayBack Control) metadata, resolves every video track
 (`MPEGAV/AVSEQnn.DAT`) and segment item (`SEGMENT/ITEMnnnn.DAT`), and plays
 them back through mpv. PBC menus are supported (numeric keypad selection),
@@ -22,6 +23,8 @@ alongside a plain sequential-playback fallback for discs without PBC.
 ## Features
 
 - Native `.cue`/`.bin` VCD image loading (no mounting/extraction required)
+- Real discs straight from a CD/DVD drive (**File > Open from drive**),
+  playing on past scratched sectors as a hardware player does
 - Full PBC (PlayBack Control) menu navigation, or plain track-by-track
   playback for discs without it
 - **Go to chapter** list (from the disc's `ENTRIES.VCD`, with real start
@@ -52,6 +55,11 @@ alongside a plain sequential-playback fallback for discs without PBC.
 - [Qt6](https://www.qt.io/) (`Widgets`, `OpenGL`, `LinguistTools` components)
 - libmpv (see below — a system/MSYS2 package on Linux/macOS/Windows, or a
   local source build as a fallback)
+- libcdio, for playing discs from a drive (`libcdio-dev` on Debian/Ubuntu,
+  `libcdio-devel` on Fedora, `libcdio` on Arch, Homebrew and MSYS2
+  (`mingw-w64-ucrt-x86_64-libcdio`, `mingw-w64-clang-aarch64-libcdio`)).
+  Found through `pkg-config`; configure with `-DVCDPLAYER_CD_DRIVES=OFF` to
+  build without drive support instead
 
 ### Getting libmpv
 
@@ -127,8 +135,9 @@ x86_64 and arm64:
 
 The Linux packages (except the AppImage, unless integrated by a tool such as
 Gear Lever) register VCD Player for `.cue` files. The Flatpak can read your
-home folder and removable media (a `.cue`'s `.bin` sits next to it) and
-writes only screenshots, to `Pictures/VCDPlayer`.
+home folder and removable media (a `.cue`'s `.bin` sits next to it), and
+has access to devices so it can play discs from a CD/DVD drive; it writes
+only screenshots, to `Pictures/VCDPlayer`.
 
 ## Test samples
 
@@ -141,9 +150,12 @@ typically copyrighted commercial discs.
 Code style is enforced by [.clang-format](.clang-format) and
 [.clang-tidy](.clang-tidy); the **Lint** workflow checks both on every PR
 (plus shellcheck on the `ci/` scripts and actionlint on the workflows).
-**CodeQL** runs a security analysis of every PR. The **Test** workflow builds the disc-parsing core and its unit
-tests (`tests/`) under AddressSanitizer/UBSan. To run them locally — no Qt or
-libmpv needed:
+**CodeQL** runs a security analysis of every PR. The **Test** workflow
+builds the disc-parsing core, the drive support and their unit tests
+(`tests/`) under AddressSanitizer/UBSan. To run them locally — no Qt or
+libmpv needed, just libcdio (or add `-DVCDPLAYER_CD_DRIVES=OFF`; without a
+drive in CI, the drive tests read an image through libcdio's BIN/CUE
+driver):
 
 ```sh
 cmake -S . -B build-tests -DVCDPLAYER_BUILD_APP=OFF \

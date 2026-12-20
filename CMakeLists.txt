@@ -22,12 +22,28 @@ add_library(vcdcore STATIC
 )
 target_include_directories(vcdcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
 
+# Discs played straight from a CD/DVD drive, through libcdio: a small
+# library of its own (still no Qt), so the core keeps no dependency and the
+# unit tests can cover it (through libcdio's BIN/CUE driver).
+option(VCDPLAYER_CD_DRIVES "Play Video CDs straight from a CD/DVD drive (needs libcdio)" ON)
+if(VCDPLAYER_CD_DRIVES)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CDIO REQUIRED libcdio)
+    message(STATUS "libcdio ${CDIO_VERSION} via pkg-config: ${CDIO_LDFLAGS}")
+    add_library(vcddrive STATIC src/drive/CdDrive.cpp)
+    target_include_directories(vcddrive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/drive)
+    target_include_directories(vcddrive PRIVATE ${CDIO_INCLUDE_DIRS})
+    target_link_directories(vcddrive PUBLIC ${CDIO_LIBRARY_DIRS})
+    target_link_libraries(vcddrive PUBLIC vcdcore ${CDIO_LIBRARIES})
+endif()
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-# -DVCDPLAYER_BUILD_APP=OFF builds just vcdcore and its tests, without
-# needing Qt or libmpv installed (the CI's sanitizer test job does this).
+# -DVCDPLAYER_BUILD_APP=OFF builds just vcdcore (and vcddrive) and their
+# tests, without needing Qt or libmpv installed (the CI's sanitizer test
+# job does this).
 if(NOT VCDPLAYER_BUILD_APP)
     return()
 endif()
@@ -61,6 +77,10 @@ add_executable(VCDPlayer WIN32
 )
 
 target_link_libraries(VCDPlayer PRIVATE vcdcore Qt6::Widgets Qt6::OpenGL)
+if(VCDPLAYER_CD_DRIVES)
+    target_link_libraries(VCDPlayer PRIVATE vcddrive)
+    target_compile_definitions(VCDPlayer PRIVATE VCDPLAYER_HAVE_CD_DRIVES)
+endif()
 # SleepInhibitor (keeps the screen on during playback): D-Bus on Linux/BSD,
 # an IOKit power assertion on macOS, plain Win32 on Windows.
 if(APPLE)
@@ -178,10 +198,11 @@ if(UNIX AND NOT APPLE)
     set(CPACK_PACKAGE_CONTACT "anto294 <anto294@users.noreply.github.com>")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Video CD player with full PBC menu support")
     string(CONCAT CPACK_DEBIAN_PACKAGE_DESCRIPTION
-        "Plays Video CD disc images (.cue/.bin) like a hardware VCD player:\n"
-        "it follows the disc's own menus (PBC, Playback Control) through an\n"
-        "on-screen remote control, and also offers a chapter list, resume,\n"
-        "karaoke channel selection and optional GPU upscaling shaders.")
+        "Plays Video CDs, from a drive or as disc images (.cue/.bin), like a\n"
+        "hardware VCD player: it follows the disc's own menus (PBC, Playback\n"
+        "Control) through an on-screen remote control, and also offers a\n"
+        "chapter list, resume, karaoke channel selection and optional GPU\n"
+        "upscaling shaders.")
     set(CPACK_DEBIAN_PACKAGE_SECTION video)
     set(CPACK_DEBIAN_PACKAGE_HOMEPAGE https://github.com/anto294/VCDPlayer)
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)

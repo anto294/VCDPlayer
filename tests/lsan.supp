@@ -1,0 +1,4 @@
+# LeakSanitizer suppressions for vcdcore_tests (see tests/CMakeLists.txt).
+# libcdio's BIN/CUE driver, which only the tests use (test_drive.cpp),
+# leaks the file names it copies on open: not ours to fix.
+leak:cdio_open_cue

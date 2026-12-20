@@ -30,4 +30,9 @@ struct LoadedDisc {
 // cuePath is UTF-8 (see Utf8Path.h).
 LoadedDisc loadDisc(const std::string& cuePath);
 
+// The same from a disc's track list and where its sectors are, for a disc
+// that has no .cue (one in a drive: see src/drive/CdDrive.h). Every
+// sector `image` holds must be a raw 2352-byte one.
+LoadedDisc loadDisc(Disc disc, DiscImage image);
+
 }  // namespace vcd

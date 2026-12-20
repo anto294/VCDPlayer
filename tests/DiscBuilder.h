@@ -83,6 +83,23 @@ struct SyntheticVcd {
     p[8] = static_cast<uint8_t>(((scr << 1) & 0xFE) | 1);
   }
 
+  // The whole disc as a drive reads it: file sector N is ISO LBA N, the
+  // PREGAP's (empty) sectors included.
+  Image wholeDisc() const {
+    Image whole(kVideoIsoLba + kVideoSectors);
+    for (int f = 0; f < whole.sectors(); f++) {
+      if (f < kTrack1Sectors) {
+        std::memcpy(whole.sector(f), image.sector(f), 2352);
+      } else if (f >= kVideoIsoLba) {
+        std::memcpy(whole.sector(f), image.sector(f - kPregap), 2352);
+      } else {
+        whole.stamp(f, f);
+        whole.sector(f)[18] = 0x20;  // form2, no data
+      }
+    }
+    return whole;
+  }
+
   // Single .bin with a PREGAP'd track 2.
   std::string saveSingle(const TempDir& dir) const { return saveSingleIn(dir.file("")); }
 
