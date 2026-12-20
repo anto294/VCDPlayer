@@ -90,6 +90,17 @@ if(PkgConfig_FOUND)
 endif()
 
 if(MPV_FOUND)
+    # pkg-config can find mpv yet give no libraries for it, when a package
+    # its mpv.pc requires has no .pc file on the search path (e.g. keg-only
+    # Homebrew formulae): fail here rather than with undefined mpv_*
+    # symbols at link time.
+    if(NOT MPV_LIBRARIES AND NOT MPV_LDFLAGS)
+        message(FATAL_ERROR
+            "pkg-config found mpv ${MPV_VERSION} but returned no libraries for it. "
+            "Run `pkg-config --libs mpv` to see which required package is missing, "
+            "and add the directory of its .pc file to PKG_CONFIG_PATH.")
+    endif()
+    message(STATUS "libmpv ${MPV_VERSION} via pkg-config: ${MPV_LDFLAGS}")
     target_include_directories(VCDPlayer PRIVATE ${MPV_INCLUDE_DIRS})
     target_link_directories(VCDPlayer PRIVATE ${MPV_LIBRARY_DIRS})
     target_link_libraries(VCDPlayer PRIVATE ${MPV_LIBRARIES})
