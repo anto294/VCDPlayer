@@ -33,6 +33,8 @@ class RemotePanel : public QWidget {
  signals:
   void openDiscRequested();
   void remoteButtonPressed(vcd::RemoteButton btn);
+  // The d-pad's center "▶ ⏸" button: play or pause, whichever applies.
+  void playPauseToggled();
   void numberPressed(int digit);
   void muteToggled();
   void volumeChanged(int value);

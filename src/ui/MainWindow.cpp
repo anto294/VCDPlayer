@@ -359,6 +359,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   connect(remote_, &RemotePanel::openDiscRequested, this, &MainWindow::openDiscDialog);
   connect(remote_, &RemotePanel::remoteButtonPressed, this, [this](vcd::RemoteButton btn) { sendRemoteButton(btn); });
+  connect(remote_, &RemotePanel::playPauseToggled, this, &MainWindow::togglePlayPause);
   connect(remote_, &RemotePanel::numberPressed, this,
           [this](int digit) { sendRemoteButton(vcd::RemoteButton::Number, digit); });
   connect(remote_, &RemotePanel::muteToggled, this, &MainWindow::toggleMute);

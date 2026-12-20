@@ -79,7 +79,7 @@ RemotePanel::RemotePanel(QWidget* parent) : QWidget(parent) {
 
   connect(dpadUp_, &QPushButton::clicked, this, [this]() { emit remoteButtonPressed(vcd::RemoteButton::Return); });
   connect(dpadLeft, &QPushButton::clicked, this, [this]() { emit remoteButtonPressed(vcd::RemoteButton::Prev); });
-  connect(dpadCenter, &QPushButton::clicked, this, [this]() { emit remoteButtonPressed(vcd::RemoteButton::Play); });
+  connect(dpadCenter, &QPushButton::clicked, this, &RemotePanel::playPauseToggled);
   connect(dpadRight, &QPushButton::clicked, this, [this]() { emit remoteButtonPressed(vcd::RemoteButton::Next); });
   connect(dpadDown_, &QPushButton::clicked, this, [this]() { emit remoteButtonPressed(vcd::RemoteButton::Next); });
 
