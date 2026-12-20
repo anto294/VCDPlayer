@@ -23,8 +23,9 @@ struct LoadedDisc {
 
 // Opens a VCD disc from its .cue: parses the ISO9660 filesystem and PBC
 // metadata, resolves the ISO LBA of every video track
-// (MPEGAV/AVSEQnn.DAT) and segment item (SEGMENT/ITEMnnnn.DAT), plus the
-// image layout mapping those onto the .bin (see imageLayout()). Throws
+// (MPEGAV/AVSEQnn.DAT, or MUSICnn.DAT on VCD 1.0) and segment item
+// (SEGMENT/ITEMnnnn.DAT), plus the image layout mapping those onto the
+// .bin (see imageLayout()). Throws
 // std::runtime_error on invalid input/not a VCD.
 // cuePath is UTF-8 (see Utf8Path.h).
 LoadedDisc loadDisc(const std::string& cuePath);

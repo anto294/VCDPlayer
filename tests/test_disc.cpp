@@ -81,6 +81,16 @@ TEST(loads_whole_disc_bin_with_a_one_track_cue) {
   checkSyntheticDisc(vcd::loadDisc(dir.file("disc.cue")));
 }
 
+TEST(loads_video_cd_1_0_music_tracks) {
+  // Video CD 1.0 names its tracks MPEGAV/MUSICnn.DAT instead of AVSEQnn.DAT.
+  SyntheticVcd vcd10;
+  uint8_t* name = vcd10.image.form1Payload(20) + 33;  // MPEGAV/'s only record
+  CHECK(std::memcmp(name, "AVSEQ", 5) == 0);
+  std::memcpy(name, "MUSIC", 5);
+  test::TempDir dir;
+  checkSyntheticDisc(vcd::loadDisc(vcd10.saveSingle(dir)));
+}
+
 TEST(pregap_shifts_iso_lbas_after_it) {
   test::TempDir dir;
   const vcd::Disc disc = vcd::parseCue(SyntheticVcd().saveSingle(dir));

@@ -71,13 +71,14 @@ LoadedDisc loadDisc(const std::string& cuePath) {
     if (psdEntry) out.psd = readWholeFile(fsReader, *psdEntry);
   }
 
-  // Video tracks: MPEGAV/AVSEQnn.DAT is CD track nn+1. Taken from the
+  // Video tracks: MPEGAV/AVSEQnn.DAT (MUSICnn.DAT on Video CD 1.0 discs)
+  // is CD track nn+1. Taken from the
   // filesystem rather than from the .cue's TRACK lines, which a hand-made
   // sheet for a whole-disc .bin often reduces to a single TRACK 01: the
   // ISO filesystem still maps every track onto that one image.
   const std::optional<DirEntry> mpegavDir = resolvePath(fsReader, pvd.root, "MPEGAV");
   if (mpegavDir && mpegavDir->isDir) {
-    static const std::regex kTrackRe(R"(^AVSEQ(\d{1,2})\.DAT$)", std::regex::icase);
+    static const std::regex kTrackRe(R"(^(?:AVSEQ|MUSIC)(\d{1,2})\.DAT$)", std::regex::icase);
     for (const DirEntry& it : listDirectory(fsReader, mpegavDir->lba, mpegavDir->length)) {
       std::smatch m;
       if (!std::regex_match(it.name, m, kTrackRe)) continue;
