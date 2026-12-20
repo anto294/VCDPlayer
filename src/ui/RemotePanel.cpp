@@ -10,8 +10,12 @@
 
 namespace {
 
+// The panel's controls never take keyboard focus: the arrow, digit and
+// Space keys are the remote control's (MainWindow::keyPressEvent()), and a
+// focused button or slider would keep them for itself after a click.
 QPushButton* makeButton(const QString& text, const QString& tooltip = QString()) {
   auto* btn = new QPushButton(text);
+  btn->setFocusPolicy(Qt::NoFocus);
   if (!tooltip.isEmpty()) btn->setToolTip(tooltip);
   return btn;
 }
@@ -117,6 +121,7 @@ RemotePanel::RemotePanel(QWidget* parent) : QWidget(parent) {
   auto* volumeRow = new QHBoxLayout();
   muteButton_ = makeButton(QStringLiteral("\U0001F50A"), tr("Mute"));
   volumeSlider_ = new QSlider(Qt::Horizontal);
+  volumeSlider_->setFocusPolicy(Qt::NoFocus);
   volumeSlider_->setRange(0, 100);
   volumeSlider_->setValue(100);
   volumeRow->addWidget(muteButton_);

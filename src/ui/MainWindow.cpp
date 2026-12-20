@@ -303,6 +303,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   timeCurrentLabel_ = new QLabel(QStringLiteral("00:00"), progressRow_);
   timeCurrentLabel_->setStyleSheet("font-size: 12px; color: #b7b9c2;");
   seekBar_ = new QSlider(Qt::Horizontal, progressRow_);
+  // No keyboard focus here, on the panel toggle or on the panel's scroll
+  // area: the arrow keys belong to the remote control (keyPressEvent()),
+  // and a slider or scroll area focused by a click would eat them.
+  seekBar_->setFocusPolicy(Qt::NoFocus);
   seekBar_->setRange(0, kSeekBarMax);
   // Click-to-seek: the handle jumps to the click and the existing
   // sliderReleased handler below performs the seek, as after a drag.
@@ -333,12 +337,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   remoteScroll_->setWidget(remote_);
   remoteScroll_->setWidgetResizable(true);
   remoteScroll_->setFrameShape(QFrame::NoFrame);
+  remoteScroll_->setFocusPolicy(Qt::NoFocus);
   remoteScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   remoteScroll_->setFixedWidth(kPanelWidth);
   rootLayout->addWidget(remoteScroll_, 0);
 
   panelToggleButton_ = new QPushButton(central);
   panelToggleButton_->setFixedSize(28, 51);
+  panelToggleButton_->setFocusPolicy(Qt::NoFocus);
   panelToggleButton_->setCursor(Qt::PointingHandCursor);
   // Floats on top of toggleRailSpacer_'s reserved slot while the panel is
   // open, or hugs the window's right margin once it's collapsed (see
