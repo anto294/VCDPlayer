@@ -20,6 +20,8 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
   }
 
   connect(player_, &MpvPlayer::propertyChanged, this, &DiscSession::onMpvPropertyChanged);
+  connect(player_, &MpvPlayer::endFile, this, &DiscSession::onMpvEndFile);
+  connect(player_, &MpvPlayer::fileLoaded, this, [this]() { failedItemsInARow_ = 0; });
 }
 
 QString DiscSession::describe(vcd::DiscError::Code code) {
@@ -57,6 +59,7 @@ bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
 
   cancelAllTimeouts();
   pbc_.reset();
+  failedItemsInARow_ = 0;
   disc_ = std::move(loaded);
   cuePath_ = cuePath;
 
@@ -141,4 +144,17 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   // keep-open=yes (see MpvPlayer's constructor). It goes back to false
   // when the next item loads, so each item reports its end once.
   if (name == QStringLiteral("eof-reached") && value.toBool() && pbc_) pbc_->onEof();
+}
+
+void DiscSession::onMpvEndFile(int reason) {
+  // An item mpv can't open or demux (unreadable stream, the .bin's drive
+  // gone) ends with an error and never sets eof-reached: move on past it,
+  // as a hardware player skips an unreadable item, instead of leaving PBC
+  // stuck on a black screen. If the items keep failing (a whole menu loop
+  // of them, or every item once the image is unreachable), give up rather
+  // than spin through them for ever.
+  constexpr int kMaxFailedItemsInARow = 16;
+  if (reason != MPV_END_FILE_REASON_ERROR || !pbc_) return;
+  if (++failedItemsInARow_ > kMaxFailedItemsInARow) return;
+  pbc_->onEof();
 }

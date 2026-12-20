@@ -70,6 +70,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void cancelAllTimeouts();
 
   void onMpvPropertyChanged(const QString& name, const QVariant& value);
+  void onMpvEndFile(int reason);
 
   // Translated, user-facing sentence for a disc-loading failure kind.
   static QString describe(vcd::DiscError::Code code);
@@ -86,4 +87,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   PendingTimer& timerFor(vcd::TimerId id);
   PendingTimer navigationTimer_;
   PendingTimer digitEntryTimer_;
+
+  // Items in a row that mpv failed to open or play (see onMpvEndFile()).
+  int failedItemsInARow_ = 0;
 };
