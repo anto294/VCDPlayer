@@ -58,6 +58,12 @@ bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
   }
 
   cancelAllTimeouts();
+  // The new engine knows nothing of what the old one loaded, so it could
+  // not stop it (e.g. a disc that ends at once, or during the resume
+  // prompt): stop the old disc's item here. A late error from it must not
+  // count against the new disc either.
+  if (pbc_) stop();
+  currentEntryId_ = -1;
   pbc_.reset();
   failedItemsInARow_ = 0;
   disc_ = std::move(loaded);
