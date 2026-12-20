@@ -60,6 +60,27 @@ TEST(loads_multi_file_cue) {
   checkSyntheticDisc(disc);
 }
 
+TEST(loads_whole_disc_bin_with_a_one_track_cue) {
+  // A raw whole-disc .bin (the pregap stored in it) with the common
+  // hand-made sheet that lists only TRACK 01: the video track is still
+  // found, through the filesystem.
+  test::Image whole(SyntheticVcd::kVideoIsoLba + SyntheticVcd::kVideoSectors);
+  SyntheticVcd source;
+  for (int f = 0; f < whole.sectors(); f++) {
+    if (f < SyntheticVcd::kTrack1Sectors) {
+      std::memcpy(whole.sector(f), source.image.sector(f), vcd::kSectorSize);
+    } else if (f >= SyntheticVcd::kVideoIsoLba) {
+      std::memcpy(whole.sector(f), source.image.sector(f - SyntheticVcd::kPregap), vcd::kSectorSize);
+    } else {
+      whole.stamp(f, f);  // the pregap's empty sectors
+    }
+  }
+  test::TempDir dir;
+  whole.save(dir.file("disc.bin"));
+  test::writeText(dir.file("disc.cue"), "FILE \"disc.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n");
+  checkSyntheticDisc(vcd::loadDisc(dir.file("disc.cue")));
+}
+
 TEST(pregap_shifts_iso_lbas_after_it) {
   test::TempDir dir;
   const vcd::Disc disc = vcd::parseCue(SyntheticVcd().saveSingle(dir));

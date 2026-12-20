@@ -1,6 +1,6 @@
 #include "DiscLoader.h"
 
-#include <cstdio>
+#include <algorithm>
 #include <regex>
 #include <stdexcept>
 
@@ -26,11 +26,11 @@ std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry) {
   return data;
 }
 
-std::string trackFileName(int trackNumber) {
-  // CD track N (N>=2) -> MPEGAV/AVSEQ(N-1).DAT
-  char buf[32];
-  std::snprintf(buf, sizeof(buf), "MPEGAV/AVSEQ%02d.DAT", trackNumber - 1);
-  return buf;
+// Whether the image holds ISO sector `lba` at all (a .cue can leave out
+// some of the disc's tracks, e.g. a multi-file rip with a file missing).
+bool inImage(const DiscImage& image, int64_t lba) {
+  return std::any_of(image.regions.begin(), image.regions.end(),
+                     [lba](const ImageRegion& r) { return lba >= r.isoLba && lba < r.isoLba + r.count; });
 }
 
 }  // namespace
@@ -71,12 +71,21 @@ LoadedDisc loadDisc(const std::string& cuePath) {
     if (psdEntry) out.psd = readWholeFile(fsReader, *psdEntry);
   }
 
-  for (const Track& t : out.disc.tracks) {
-    if (t.number == 1) continue;
-    const std::optional<DirEntry> entry = resolvePath(fsReader, pvd.root, trackFileName(t.number));
-    if (!entry) continue;
-    const int64_t sectorCount = (entry->length + kForm1DataSize - 1) / kForm1DataSize;
-    out.trackStreams[t.number] = StreamRef{entry->lba, sectorCount};
+  // Video tracks: MPEGAV/AVSEQnn.DAT is CD track nn+1. Taken from the
+  // filesystem rather than from the .cue's TRACK lines, which a hand-made
+  // sheet for a whole-disc .bin often reduces to a single TRACK 01: the
+  // ISO filesystem still maps every track onto that one image.
+  const std::optional<DirEntry> mpegavDir = resolvePath(fsReader, pvd.root, "MPEGAV");
+  if (mpegavDir && mpegavDir->isDir) {
+    static const std::regex kTrackRe(R"(^AVSEQ(\d{1,2})\.DAT$)", std::regex::icase);
+    for (const DirEntry& it : listDirectory(fsReader, mpegavDir->lba, mpegavDir->length)) {
+      std::smatch m;
+      if (!std::regex_match(it.name, m, kTrackRe)) continue;
+      const int trackNumber = std::stoi(m[1]) + 1;
+      if (trackNumber < 2 || !inImage(out.image, it.lba)) continue;
+      const int64_t sectorCount = (it.length + kForm1DataSize - 1) / kForm1DataSize;
+      out.trackStreams[trackNumber] = StreamRef{it.lba, sectorCount};
+    }
   }
 
   // Real playback times, from the MPEG timestamps: each track's length, and
