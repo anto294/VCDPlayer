@@ -84,16 +84,23 @@ target_compile_definitions(VCDPlayer PRIVATE VCDPLAYER_VERSION="${PROJECT_VERSIO
 #   pkg-config, so it falls back to a source checkout + local meson build
 #   under vendor/mpv-src instead — also the fallback on any platform where
 #   pkg-config can't find a system libmpv.
+#
+# Linked through the PkgConfig::MPV imported target rather than
+# MPV_LIBRARIES: an mpv.pc whose Libs names the library by full path
+# instead of -L/-lmpv leaves MPV_LIBRARIES empty and puts the path in
+# MPV_LDFLAGS_OTHER, which the target carries as a link option. (macOS CI
+# hit this with Homebrew's mpv 0.42: the app linked without libmpv.)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
-    pkg_check_modules(MPV QUIET mpv)
+    pkg_check_modules(MPV QUIET IMPORTED_TARGET mpv)
 endif()
 
 if(MPV_FOUND)
-    target_include_directories(VCDPlayer PRIVATE ${MPV_INCLUDE_DIRS})
-    target_link_directories(VCDPlayer PRIVATE ${MPV_LIBRARY_DIRS})
-    target_link_libraries(VCDPlayer PRIVATE ${MPV_LIBRARIES})
+    message(STATUS "libmpv ${MPV_VERSION} via pkg-config: libs [${MPV_LINK_LIBRARIES}] "
+                   "link flags [${MPV_LDFLAGS_OTHER}]")
+    target_link_libraries(VCDPlayer PRIVATE PkgConfig::MPV)
 else()
+    message(STATUS "libmpv: not found by pkg-config, using the vendored build in vendor/mpv-src")
     set(MPV_SRC_DIR ${CMAKE_SOURCE_DIR}/vendor/mpv-src)
     target_include_directories(VCDPlayer PRIVATE ${MPV_SRC_DIR}/include)
     if(WIN32)
