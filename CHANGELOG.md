@@ -3,6 +3,26 @@
 Notable changes to VCD Player, release by release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- Whole-disc images with a minimal one-track `.cue` (just `TRACK 01`)
+  played nothing; their video tracks are now found.
+- Video CD 1.0 discs (tracks named `MUSICnn.DAT`) played nothing.
+- `.cue` files naming the `.bin` without quotes failed to open.
+- A disc item that can't be read no longer leaves the player stuck on a
+  black screen: it's skipped and the disc carries on.
+- Reaching the end of the disc from a menu or play list while a video was
+  still playing left it playing under "End of disc".
+- Prev after the last track of a disc without menus started the previous
+  track but still showed "End of disc".
+- The remote panel's center ▶ ⏸ button can now pause.
+- After clicking the remote panel or the seek bar, the arrow keys stopped
+  working as remote keys.
+- CI: the macOS build failed to link libmpv with Homebrew's mpv 0.42; the
+  vendored libmpv fallback now also links on macOS.
+
 ## [v1.1.0] - 2026-11-14
 
 ### Added
