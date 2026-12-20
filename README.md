@@ -141,9 +141,7 @@ typically copyrighted commercial discs.
 Code style is enforced by [.clang-format](.clang-format) and
 [.clang-tidy](.clang-tidy); the **Lint** workflow checks both on every PR
 (plus shellcheck on the `ci/` scripts and actionlint on the workflows).
-**CodeQL** runs a security analysis of every PR, and when the repository has
-an `ANTHROPIC_API_KEY` secret the **Review** workflow also posts an automated
-code review. The **Test** workflow builds the disc-parsing core and its unit
+**CodeQL** runs a security analysis of every PR. The **Test** workflow builds the disc-parsing core and its unit
 tests (`tests/`) under AddressSanitizer/UBSan. To run them locally — no Qt or
 libmpv needed:
 

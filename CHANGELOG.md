@@ -5,6 +5,11 @@ Notable changes to VCD Player, release by release. Format loosely follows
 
 ## [Unreleased]
 
+### Removed
+
+- CI: the optional automated PR review workflow (it needed an
+  `ANTHROPIC_API_KEY` secret, which the repository never had).
+
 ### Fixed
 
 - Whole-disc images with a minimal one-track `.cue` (just `TRACK 01`)
