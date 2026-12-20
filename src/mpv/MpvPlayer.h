@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QVariant>
 #include <cstddef>
+#include <cstdint>
 
 class QOpenGLContext;
 class QOffscreenSurface;
@@ -65,6 +66,9 @@ class MpvPlayer : public QObject {
   bool hasVideo() const { return voConfigured_; }
 
   int command(const QStringList& args);
+  // `loadfile uri`: returns the new playlist entry's id, the one its
+  // endFile() will carry, or -1 if mpv refused the command.
+  int64_t loadFile(const QString& uri);
   void setPropertyString(const QString& name, const QString& value);
   void setPropertyFlag(const QString& name, bool value);
   void setPropertyDouble(const QString& name, double value);
@@ -77,7 +81,8 @@ class MpvPlayer : public QObject {
   // Emitted (on the Qt thread) when mpv has a new frame ready to draw.
   void videoRedrawNeeded();
   void propertyChanged(const QString& name, const QVariant& value);
-  void endFile(int reason);
+  // playlistEntryId: the entry that ended (see loadFile()).
+  void endFile(int reason, qint64 playlistEntryId);
   void fileLoaded();
   void logMessage(const QString& text);
 

@@ -296,6 +296,25 @@ int MpvPlayer::command(const QStringList& args) {
   return mpv_command(mpv_, cargs.data());
 }
 
+int64_t MpvPlayer::loadFile(const QString& uri) {
+  if (!mpv_) return -1;
+  const QByteArray u = uri.toUtf8();
+  const char* args[] = {"loadfile", u.constData(), nullptr};
+  mpv_node result;
+  if (mpv_command_ret(mpv_, args, &result) < 0) return -1;
+  int64_t id = -1;
+  if (result.format == MPV_FORMAT_NODE_MAP) {
+    const mpv_node_list* map = result.u.list;
+    for (int i = 0; i < map->num; i++) {
+      if (std::strcmp(map->keys[i], "playlist_entry_id") == 0 && map->values[i].format == MPV_FORMAT_INT64) {
+        id = map->values[i].u.int64;
+      }
+    }
+  }
+  mpv_free_node_contents(&result);
+  return id;
+}
+
 void MpvPlayer::setPropertyString(const QString& name, const QString& value) {
   const QByteArray n = name.toUtf8();
   const QByteArray v = value.toUtf8();
@@ -349,7 +368,7 @@ void MpvPlayer::processMpvEvents() {
       if (endFileEvent->reason == MPV_END_FILE_REASON_ERROR) {
         emit logMessage(QString("end-file error: %1").arg(mpv_error_string(endFileEvent->error)));
       }
-      emit endFile(static_cast<int>(endFileEvent->reason));
+      emit endFile(static_cast<int>(endFileEvent->reason), endFileEvent->playlist_entry_id);
     } else if (event->event_id == MPV_EVENT_FILE_LOADED) {
       emit fileLoaded();
     } else if (event->event_id == MPV_EVENT_LOG_MESSAGE) {

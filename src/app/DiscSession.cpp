@@ -107,7 +107,7 @@ void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeco
   // load: a resume position must not stick to the items after it.
   player_->setPropertyString("start",
                              startSeconds > 0 ? QString::number(startSeconds, 'f', 3) : QStringLiteral("none"));
-  player_->command({"loadfile", QString::fromStdString(uri)});
+  currentEntryId_ = player_->loadFile(QString::fromStdString(uri));
 }
 
 void DiscSession::play() { player_->setPropertyFlag("pause", false); }
@@ -146,7 +146,7 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   if (name == QStringLiteral("eof-reached") && value.toBool() && pbc_) pbc_->onEof();
 }
 
-void DiscSession::onMpvEndFile(int reason) {
+void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // An item mpv can't open or demux (unreadable stream, the .bin's drive
   // gone) ends with an error and never sets eof-reached: move on past it,
   // as a hardware player skips an unreadable item, instead of leaving PBC
@@ -155,6 +155,10 @@ void DiscSession::onMpvEndFile(int reason) {
   // than spin through them for ever.
   constexpr int kMaxFailedItemsInARow = 16;
   if (reason != MPV_END_FILE_REASON_ERROR || !pbc_) return;
+  // mpv's events reach us queued: by now the engine may have loaded the
+  // next item already (a timeout or a key press), and an earlier item's
+  // failure must not skip that one.
+  if (playlistEntryId != currentEntryId_) return;
   if (++failedItemsInARow_ > kMaxFailedItemsInARow) return;
   pbc_->onEof();
 }
