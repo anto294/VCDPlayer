@@ -317,6 +317,19 @@ TEST(plain_disc_next_prev_step_through_tracks) {
   CHECK_EQ(e.host.loadedTracks.size(), size_t{4});
 }
 
+TEST(plain_disc_prev_after_the_end_plays_again) {
+  PlainEngine e;
+  e.engine.start();
+  for (int n = 2; n < 40; n++) e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.lastTrack(), 40);
+  e.engine.onEof();
+  CHECK(e.engine.state().kind == Kind::End);
+  e.engine.onRemoteButton(RemoteButton::Prev);
+  CHECK_EQ(e.host.lastTrack(), 39);
+  CHECK(e.engine.state().kind == Kind::Playing);
+  CHECK(e.engine.resumePoint().has_value());
+}
+
 TEST(jump_to_entry_leaves_pbc_and_return_goes_back_to_menu) {
   PsdBuilder b;
   b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(0)}});

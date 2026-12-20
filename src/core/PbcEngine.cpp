@@ -39,6 +39,9 @@ void PbcEngine::playPlainTrack(int trackNumber) {
     end();
     return;
   }
+  // Prev after the last track has ended (End keeps plainTrack_) plays
+  // again: the disc is no longer over.
+  ended_ = false;
   plainTrack_ = trackNumber;
   load(it->second);
   notify();
