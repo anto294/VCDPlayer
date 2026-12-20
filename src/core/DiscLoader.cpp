@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <regex>
+#include <set>
 #include <stdexcept>
 
 #include "Cdxa.h"
@@ -72,10 +73,15 @@ LoadedDisc loadDisc(const std::string& cuePath) {
   }
 
   // Video tracks: MPEGAV/AVSEQnn.DAT (MUSICnn.DAT on Video CD 1.0 discs)
-  // is CD track nn+1. Taken from the
-  // filesystem rather than from the .cue's TRACK lines, which a hand-made
-  // sheet for a whole-disc .bin often reduces to a single TRACK 01: the
-  // ISO filesystem still maps every track onto that one image.
+  // is CD track nn+1. Taken from the filesystem, since a hand-made sheet
+  // for a whole-disc .bin often lists nothing but TRACK 01: the ISO
+  // filesystem still maps every track onto that one image. A sheet that
+  // lists several tracks is followed, though: with a track's FILE left
+  // out, the files after it are laid out at that track's ISO LBAs (see
+  // imageLayout()), and it would play another track's sectors.
+  std::set<int> cueTracks;
+  for (const Track& t : out.disc.tracks) cueTracks.insert(t.number);
+  const bool followCue = cueTracks.size() > 1;
   const std::optional<DirEntry> mpegavDir = resolvePath(fsReader, pvd.root, "MPEGAV");
   if (mpegavDir && mpegavDir->isDir) {
     static const std::regex kTrackRe(R"(^(?:AVSEQ|MUSIC)(\d{1,2})\.DAT$)", std::regex::icase);
@@ -83,7 +89,8 @@ LoadedDisc loadDisc(const std::string& cuePath) {
       std::smatch m;
       if (!std::regex_match(it.name, m, kTrackRe)) continue;
       const int trackNumber = std::stoi(m[1]) + 1;
-      if (trackNumber < 2 || !inImage(out.image, it.lba)) continue;
+      if (trackNumber < 2 || (followCue && cueTracks.count(trackNumber) == 0)) continue;
+      if (!inImage(out.image, it.lba)) continue;
       const int64_t sectorCount = (it.length + kForm1DataSize - 1) / kForm1DataSize;
       out.trackStreams[trackNumber] = StreamRef{it.lba, sectorCount};
     }

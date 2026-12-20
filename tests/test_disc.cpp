@@ -81,6 +81,21 @@ TEST(loads_whole_disc_bin_with_a_one_track_cue) {
   checkSyntheticDisc(vcd::loadDisc(dir.file("disc.cue")));
 }
 
+TEST(multi_file_cue_missing_a_track_file_skips_that_track) {
+  // The sheet lists TRACK 01 and TRACK 03 but not track 2's file: the
+  // second file is laid out where track 2 would be, and must not be
+  // played as track 2 (MPEGAV/AVSEQ01.DAT).
+  SyntheticVcd vcd;
+  test::TempDir dir;
+  vcd.image.save(dir.file("track01.bin"), 0, SyntheticVcd::kTrack1Sectors);
+  vcd.image.save(dir.file("track03.bin"), SyntheticVcd::kTrack1Sectors, SyntheticVcd::kVideoSectors);
+  test::writeText(dir.file("disc.cue"),
+                  "FILE \"track01.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n"
+                  "FILE \"track03.bin\" BINARY\n  TRACK 03 MODE2/2352\n    PREGAP 00:02:00\n    INDEX 01 00:00:00\n");
+  const vcd::LoadedDisc disc = vcd::loadDisc(dir.file("disc.cue"));
+  CHECK(disc.trackStreams.empty());
+}
+
 TEST(loads_video_cd_1_0_music_tracks) {
   // Video CD 1.0 names its tracks MPEGAV/MUSICnn.DAT instead of AVSEQnn.DAT.
   SyntheticVcd vcd10;
