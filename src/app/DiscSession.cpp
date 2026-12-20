@@ -75,6 +75,7 @@ bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
 }
 
 void DiscSession::start() {
+  failedItemsInARow_ = 0;
   if (pbc_) pbc_->start();
 }
 
@@ -85,10 +86,12 @@ bool DiscSession::isIdle() const {
 }
 
 void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
+  failedItemsInARow_ = 0;
   if (pbc_) pbc_->onRemoteButton(btn, number);
 }
 
 void DiscSession::jumpToChapter(int index) {
+  failedItemsInARow_ = 0;
   if (pbc_) pbc_->jumpToEntry(index);
 }
 
@@ -97,6 +100,7 @@ std::optional<vcd::PbcEngine::ResumePoint> DiscSession::resumePoint() const {
 }
 
 bool DiscSession::resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds) {
+  failedItemsInARow_ = 0;
   return pbc_ && pbc_->resume(point, startSeconds);
 }
 
@@ -152,7 +156,9 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // as a hardware player skips an unreadable item, instead of leaving PBC
   // stuck on a black screen. If the items keep failing (a whole menu loop
   // of them, or every item once the image is unreachable), give up rather
-  // than spin through them for ever.
+  // than spin through them for ever. The count only covers these automatic
+  // skips: anything the user does starts it over (start(), remote keys,
+  // chapters, resume).
   constexpr int kMaxFailedItemsInARow = 16;
   if (reason != MPV_END_FILE_REASON_ERROR || !pbc_) return;
   // mpv's events reach us queued: by now the engine may have loaded the
