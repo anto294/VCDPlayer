@@ -301,6 +301,9 @@ void PbcEngine::commitTypedNumber() {
 void PbcEngine::end() {
   ended_ = true;
   currentDescriptor_.reset();
+  // The disc can end while an item is still playing (Next into an End
+  // list, a corrupt offset): stop it, so End never has a video running.
+  if (loaded_) sink_->stop();
   loaded_.reset();
   notify();
 }

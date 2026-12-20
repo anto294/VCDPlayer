@@ -61,6 +61,8 @@ class PsdBuilder {
     for (size_t i = 0; i < l.items.size(); i++) test::putBe16(p + 0x0e + i * 2, static_cast<uint16_t>(l.items[i]));
   }
 
+  void end(int k) { at(k)[0] = 0x1f; }
+
   std::vector<uint8_t> psd;
 
   // LOT with list 1 -> slot 0.
@@ -260,6 +262,21 @@ TEST(stop_then_play_restarts_disc) {
   e.engine.onRemoteButton(RemoteButton::Play);
   CHECK_EQ(e.host.lastTrack(), 2);
   CHECK(e.engine.state().kind == Kind::Menu);
+}
+
+TEST(reaching_the_end_list_stops_what_is_playing) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3}, .next = PsdBuilder::slot(1)});
+  b.end(1);
+  Engine e(b);
+  e.engine.start();
+  CHECK_EQ(e.host.lastTrack(), 2);
+  e.engine.onRemoteButton(RemoteButton::Next);  // to the End list, mid-video
+  CHECK(e.engine.state().kind == Kind::End);
+  CHECK_EQ(e.host.stops, 1);
+  e.engine.onRemoteButton(RemoteButton::Play);  // restarts the disc
+  CHECK_EQ(e.host.lastTrack(), 2);
+  CHECK(e.engine.state().kind == Kind::Playing);
 }
 
 TEST(corrupt_psd_offset_ends_disc_without_throwing) {
