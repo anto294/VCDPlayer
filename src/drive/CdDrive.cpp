@@ -31,11 +31,13 @@ bool endsWithCue(const std::string& source) {
 // The OS's drive driver for a device, the BIN/CUE one for a .cue (tests).
 CdioHandle openSource(const std::string& source) {
   const bool cue = endsWithCue(source);
-  std::string path = source;
 #ifdef _WIN32
   // libcdio finds a .cue's .bin by splitting the path at '/' only: with
   // Windows separators it would look for it in the current directory.
+  std::string path = source;
   if (cue) std::replace(path.begin(), path.end(), '\\', '/');
+#else
+  const std::string& path = source;
 #endif
   CdioHandle p(cdio_open(path.c_str(), cue ? DRIVER_BINCUE : DRIVER_DEVICE));
   if (!p) throw DiscError(DiscError::Code::DriveUnreadable, "Unable to open the drive " + source + ".");
