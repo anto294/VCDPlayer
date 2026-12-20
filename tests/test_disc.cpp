@@ -96,6 +96,18 @@ TEST(cue_bin_name_case_and_windows_path) {
   CHECK(sameFile(vcd::parseCue(dir.file("b.cue")).files[0], dir.file("disc.bin")));
 }
 
+TEST(cue_with_unquoted_file_name) {
+  auto sameFile = [](const std::string& a, const std::string& b) {
+    return std::filesystem::equivalent(vcd::pathFromUtf8(a), vcd::pathFromUtf8(b));
+  };
+  test::TempDir dir;
+  test::Image(20).save(dir.file("disc.bin"));
+  test::writeText(dir.file("disc.cue"), "FILE disc.bin BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n");
+  const vcd::Disc disc = vcd::parseCue(dir.file("disc.cue"));
+  CHECK_EQ(disc.tracks.size(), size_t{1});
+  CHECK(sameFile(disc.files[0], dir.file("disc.bin")));
+}
+
 TEST(cue_errors) {
   test::TempDir dir;
   CHECK_DISC_ERROR(vcd::parseCue(dir.file("missing.cue")), DiscError::Code::CueUnreadable);

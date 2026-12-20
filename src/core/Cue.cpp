@@ -82,7 +82,9 @@ Disc parseCue(const std::string& cuePath) {
   // the whole sheet parses as if it had no FILE directive at all.
   if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);
 
-  static const std::regex kFileRe(R"re(^FILE\s+"([^"]+)"\s+(\S+))re", std::regex::icase);
+  // The file name is quoted when it has spaces, and may be left bare when
+  // it hasn't (FILE DISC.BIN BINARY): group 1 or group 2 holds it.
+  static const std::regex kFileRe(R"re(^FILE\s+(?:"([^"]+)"|(\S+))\s+(\S+))re", std::regex::icase);
   static const std::regex kTrackRe(R"re(^TRACK\s+(\d+)\s+(\S+))re", std::regex::icase);
   static const std::regex kPregapRe(R"re(^PREGAP\s+(\S+))re", std::regex::icase);
   static const std::regex kIndexRe(R"re(^INDEX\s+(\d+)\s+(\S+))re", std::regex::icase);
@@ -99,7 +101,8 @@ Disc parseCue(const std::string& cuePath) {
 
     std::smatch m;
     if (std::regex_search(line, m, kFileRe)) {
-      disc.files.push_back(resolveBinPath(pathFromUtf8(cuePath).parent_path(), m[1].str()));
+      const std::string fileName = m[1].matched ? m[1].str() : m[2].str();
+      disc.files.push_back(resolveBinPath(pathFromUtf8(cuePath).parent_path(), fileName));
       continue;
     }
     if (std::regex_search(line, m, kTrackRe)) {
