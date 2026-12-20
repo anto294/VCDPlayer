@@ -110,7 +110,8 @@ else()
     if(WIN32)
         target_link_libraries(VCDPlayer PRIVATE ${MPV_SRC_DIR}/build/libmpv.dll.a)
     else()
-        target_link_libraries(VCDPlayer PRIVATE ${MPV_SRC_DIR}/build/libmpv.so)
+        # libmpv.so on Linux, libmpv.dylib on macOS.
+        target_link_libraries(VCDPlayer PRIVATE ${MPV_SRC_DIR}/build/libmpv${CMAKE_SHARED_LIBRARY_SUFFIX})
         set_target_properties(VCDPlayer PROPERTIES
             BUILD_RPATH ${MPV_SRC_DIR}/build
         )
