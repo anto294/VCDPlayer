@@ -20,6 +20,8 @@ Notable changes to VCD Player, release by release. Format loosely follows
   black screen: it's skipped and the disc carries on.
 - Reaching the end of the disc from a menu or play list while a video was
   still playing left it playing under "End of disc".
+- Opening another disc while one was playing let the old one play on
+  behind the resume prompt, and for good if the new disc ended at once.
 - Prev after the last track of a disc without menus started the previous
   track but still showed "End of disc".
 - The remote panel's center ▶ ⏸ button can now pause.
