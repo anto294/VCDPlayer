@@ -299,6 +299,13 @@ jobs:
       - name: Install dependencies
         run: brew install qt cmake ninja pkg-config mpv ccache
 
+      # Homebrew's mpv.pc requires libarchive, which Homebrew installs
+      # keg-only (off pkg-config's search path). Without its .pc file
+      # pkgconf still finds mpv but returns no libraries for it, and the
+      # app links without libmpv.
+      - name: Put keg-only mpv dependencies on the pkg-config path
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix libarchive)/lib/pkgconfig" >> "$GITHUB_ENV"
+
       - name: Cache ccache
         uses: actions/cache@v6
         with:
