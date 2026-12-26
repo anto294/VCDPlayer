@@ -417,8 +417,8 @@ TEST(playlist_that_nothing_follows_is_the_end) {
     e.engine.onPlayingAgain();
     CHECK(e.engine.state().kind == Kind::Playing);
     e.engine.onEof();
-    if (wait != 0) e.host.fire(TimerId::Navigation);
     CHECK(e.engine.state().kind == Kind::End);
+    CHECK(!e.engine.isWaiting());
     // The menu is a key away, and Play starts over.
     e.engine.onRemoteButton(RemoteButton::Return);
     CHECK(e.engine.state().kind == Kind::Menu);
@@ -1152,6 +1152,42 @@ TEST(no_resume_point_in_a_play_list_that_is_over) {
   CHECK(e.engine.resumePoint().has_value());
   e.engine.onEof();
   CHECK(!e.engine.resumePoint().has_value());
+}
+
+TEST(going_back_in_what_the_last_list_left_on_screen) {
+  // The end comes in a list, or a node, that has nothing to show of its own.
+  for (const bool selection : {false, true}) {
+    PsdBuilder b;
+    b.playlist(0, {.items = {2, 3}, .next = PsdBuilder::slot(1)});
+    if (selection) {
+      b.selection(1, {.item = 0, .totime = 0});
+    } else {
+      b.playlist(1, {.items = {99}});
+    }
+    Engine e(b);
+    e.engine.start();
+    e.engine.onEof();
+    e.engine.onEof();
+    CHECK(e.engine.state().kind == Kind::End);
+    CHECK_EQ(e.host.stops, 0);
+    CHECK(!e.engine.resumePoint().has_value());
+    e.engine.onPlayingAgain();
+    CHECK(e.engine.state().kind == Kind::Playing);
+    // That's where it is, and it can be put back there.
+    const auto point = e.engine.resumePoint();
+    CHECK_EQ(point.value_or(PbcEngine::ResumePoint{}).playlistIndex, 1);
+    CHECK_EQ(point->psdOffset, 0);
+    Engine again(b);
+    CHECK(again.engine.resume(*point, 10));
+    CHECK_EQ(again.host.lastTrack(), 3);
+    again.engine.onEof();
+    CHECK(again.engine.state().kind == Kind::End);
+    // And it ends there again.
+    e.engine.onEof();
+    CHECK(e.engine.state().kind == Kind::End);
+    e.engine.onRemoteButton(RemoteButton::Play);
+    CHECK_EQ(e.host.lastTrack(), 2);
+  }
 }
 
 TEST(resume_point_in_the_last_item_after_going_back_in_it) {

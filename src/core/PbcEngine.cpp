@@ -131,6 +131,8 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
     return;
   }
   plainTrack_.reset();
+  hasItem_ = false;
+  endsAgain_ = false;
   const PsdDescriptor& d = *list;
   currentDescriptor_ = d;
   currentOffset_ = *byteOffset;
@@ -335,7 +337,11 @@ void PbcEngine::onEof(ItemEnd how) {
     startWait(wait_->ms, wait_->then);
     return;
   }
-  if (!loaded_) return;  // a picture left by a node before: not this one's
+  if (std::exchange(endsAgain_, false)) {
+    nothingFollows();
+    return;
+  }
+  if (!hasItem_) return;  // a picture left by a node before: not this one's
   if (plainTrack_) {
     // No PBC: simply advance to the next video track. One that can't be read
     // is passed over the way the user was going.
@@ -389,7 +395,7 @@ void PbcEngine::onPlayingAgain() {
   if (!sinkInUse_ || !itemOver_) return;
   itemOver_ = false;
   if (std::exchange(listOver_, false)) {
-    selectionPlaysLeft_ = 1;  // and then it's over again
+    endsAgain_ = true;
     notify();
   }
   if (!wait_) return;
@@ -475,7 +481,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     pendingNumber_ = -1;
     currentDescriptor_.reset();
     plainTrack_.reset();
-    loaded_.reset();
+    hasItem_ = false;
     listOver_ = false;
     stopped_ = true;
     sinkInUse_ = false;
@@ -509,14 +515,21 @@ void PbcEngine::end() {
   // list, a corrupt offset): stop it, so End never has a video running.
   if (sinkInUse_) sink_->stop();
   sinkInUse_ = false;
-  loaded_.reset();
+  hasItem_ = false;
   notify();
 }
 
 void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   immediateJumps_ = 0;  // something plays: any chain of empty nodes is over
-  loaded_ = stream;
-  loadedIndex_ = playlistIndex_;
+  hasItem_ = true;
+  endsAgain_ = false;
+  playing_ = ResumePoint{stream.lba, stream.sectorCount};
+  if (plainTrack_) {
+    playing_.plainTrack = *plainTrack_;
+  } else if (currentDescriptor_) {
+    playing_.psdOffset = currentOffset_;
+    if (currentDescriptor_->type == PsdType::Playlist) playing_.playlistIndex = playlistIndex_;
+  }
   for (const auto& [number, track] : trackStreams_) {
     if (stream.lba >= track.lba && stream.lba < track.lba + track.sectorCount) lastTrack_ = number;
   }
@@ -534,7 +547,7 @@ void PbcEngine::leaveOnlyPicture() {
     sinkInUse_ = false;
     sink_->stop();
   }
-  loaded_.reset();
+  hasItem_ = false;
 }
 
 bool PbcEngine::isKnownStream(int64_t lba, int64_t sectors) const {
@@ -575,25 +588,17 @@ void PbcEngine::jumpToEntry(int entryIndex) {
 }
 
 std::optional<PbcEngine::ResumePoint> PbcEngine::resumePoint() const {
-  if (!loaded_ || state().kind != State::Kind::Playing) return std::nullopt;
-  ResumePoint p;
-  p.streamLba = loaded_->lba;
-  p.streamSectors = loaded_->sectorCount;
-  if (plainTrack_) {
-    p.plainTrack = *plainTrack_;
-  } else if (currentDescriptor_) {
-    p.psdOffset = currentOffset_;
-    if (currentDescriptor_->type == PsdType::Playlist) {
-      // Past its last item, the list is only waiting to move on; unless the
-      // user went back in that item.
-      const bool past = playlistIndex_ >= static_cast<int>(currentDescriptor_->items.size());
-      if (past && itemOver_) return std::nullopt;
-      p.playlistIndex = loadedIndex_;
+  if (!sinkInUse_ || state().kind != State::Kind::Playing) return std::nullopt;
+  if (itemOver_) {
+    // Left by a node before, or the last of its list, which is only waiting
+    // to move on.
+    if (!hasItem_) return std::nullopt;
+    const auto& list = currentDescriptor_;
+    if (list && list->type == PsdType::Playlist && playlistIndex_ >= static_cast<int>(list->items.size())) {
+      return std::nullopt;
     }
-  } else {
-    return std::nullopt;
   }
-  return p;
+  return playing_;
 }
 
 bool PbcEngine::resume(const ResumePoint& p, double startSeconds) {

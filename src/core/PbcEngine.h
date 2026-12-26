@@ -97,7 +97,7 @@ class PbcEngine {
   // Whether the current node has an item of its own, be it over by now or
   // unplayable. A menu may have none, and be chosen from over what was on
   // screen before.
-  bool hasItem() const { return loaded_.has_value(); }
+  bool hasItem() const { return hasItem_; }
   // Whether the current node is a menu with something to choose.
   bool canChoose() const;
 
@@ -208,20 +208,21 @@ class PbcEngine {
   ITimerHost* timerHost_;
 
   std::optional<PsdDescriptor> currentDescriptor_;
-  int64_t currentOffset_ = -1;       // PSD byte offset of currentDescriptor_
-  std::optional<StreamRef> loaded_;  // the current node's item, handed to the sink
-  bool sinkInUse_ = false;           // the sink shows something, loaded_ or what a node before left
-  bool itemOver_ = false;            // what the sink shows has come to its end
-  std::optional<Wait> wait_;         // see isWaiting()
+  int64_t currentOffset_ = -1;  // PSD byte offset of currentDescriptor_
+  bool hasItem_ = false;        // see hasItem()
+  bool sinkInUse_ = false;      // the sink shows something: that item, or what a node before left
+  ResumePoint playing_;         // which is this, and how it came to that
+  bool itemOver_ = false;       // what the sink shows has come to its end
+  std::optional<Wait> wait_;    // see isWaiting()
   std::optional<int> plainTrack_;
   bool goingBack_ = false;      // plainTrack_ comes from Previous
   int lastTrack_ = 0;           // the last one played since the start, with menus or without (0 = none)
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played
-  int loadedIndex_ = -1;        // the one that loaded_ is: the same until that's over
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)
   bool ended_ = false;
-  bool listOver_ = false;  // at the end of a list that nothing follows
+  bool listOver_ = false;   // at the end of a list that nothing follows
+  bool endsAgain_ = false;  // the user went back in its last item, whose end is that end again
   bool stopped_ = false;
   bool paused_ = false;     // by the user, until Play or the next item
   int immediateJumps_ = 0;  // zero-wait jumps since something last played
