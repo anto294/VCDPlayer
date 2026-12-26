@@ -3,6 +3,7 @@
 #include <map>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "PbcEngine.h"
 
@@ -30,7 +31,8 @@ struct Place {
 class PlaceTracker {
  public:
   PlaceTracker() = default;
-  explicit PlaceTracker(std::map<int, StreamRef> videos) : videos_(std::move(videos)) {}
+  PlaceTracker(std::map<int, StreamRef> videos, std::vector<EntriesEntry> chapters)
+      : videos_(std::move(videos)), chapters_(std::move(chapters)) {}
 
   // The disc is started, from its beginning or from a place.
   void onStart() { played_ = false; }
@@ -64,7 +66,10 @@ class PlaceTracker {
   bool hasPlayed() const { return played_; }
 
  private:
+  double lengthOf(const PbcEngine::ResumePoint& point) const;  // -1 if there's no telling
+
   std::map<int, StreamRef> videos_;
+  std::vector<EntriesEntry> chapters_;
   std::optional<Place> current_;   // in the item loaded last
   std::optional<Place> failed_;    // in the first that failed since one was opened
   bool othersFailed_ = false;      // and so did some after it

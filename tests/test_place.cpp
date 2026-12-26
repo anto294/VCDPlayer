@@ -2,6 +2,7 @@
 
 #include <map>
 #include <optional>
+#include <vector>
 
 #include "PlaceTracker.h"
 #include "TestSupport.h"
@@ -27,8 +28,19 @@ std::optional<vcd::PbcEngine::ResumePoint> track(int n) {
   return p;
 }
 
+// Track 3 has one in its middle, after 400 seconds, and one there's no time
+// for.
+std::vector<vcd::EntriesEntry> chapters() {
+  std::vector<vcd::EntriesEntry> c(2);
+  c[0].track = c[1].track = 3;
+  c[0].isoLba = 300000 + 22500;
+  c[0].trackSeconds = 400;
+  c[1].isoLba = 300000 + 40500;
+  return c;
+}
+
 struct Tracker : PlaceTracker {
-  Tracker() : PlaceTracker(videos()) {}
+  Tracker() : PlaceTracker(videos(), chapters()) {}
 
   // The engine's order isn't always the same.
   void load(int n, double start = 0) {
@@ -92,7 +104,6 @@ TEST(place_in_a_video_that_is_damaged_at_its_end) {
 }
 
 TEST(place_in_a_video_played_from_a_chapter_on) {
-  // From the middle of a video on, and a minute before its end.
   Tracker t;
   vcd::PbcEngine::ResumePoint p;
   p.streamLba = 300000 + 22500;
@@ -100,16 +111,28 @@ TEST(place_in_a_video_played_from_a_chapter_on) {
   t.onState(Kind::Playing);
   t.onLoading(p, 0);
   t.onOpened();
-  t.onPosition(200);
+  t.onPosition(150);
   CHECK(t.kept());
-  t.onPosition(280);  // of 300
+  t.onPosition(180);  // of 200
   CHECK(!t.kept());
+  // Its size says 60 seconds, too short to matter.
   p.streamLba = 300000 + 40500;
   p.streamSectors = 4500;
   t.onLoading(p, 0);
   t.onOpened();
   t.onPosition(40);
   CHECK(!t.kept());
+}
+
+TEST(place_in_the_only_video_that_cannot_be_opened) {
+  Tracker t;
+  t.onStart();
+  t.load(2, 300);
+  t.onFailed();
+  t.onState(Kind::End);
+  t.onUserActed();  // Play, once more
+  CHECK_EQ(t.seconds(), 300.0);
+  CHECK(t.place()->cutShort);
 }
 
 TEST(no_place_at_the_very_end_of_a_video) {

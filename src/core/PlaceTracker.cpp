@@ -1,5 +1,7 @@
 #include "PlaceTracker.h"
 
+#include <algorithm>
+
 namespace vcd {
 
 bool Place::isWorthKeeping() const {
@@ -10,6 +12,17 @@ bool Place::isWorthKeeping() const {
   return length >= kMinLength && seconds >= kMargin && (!lengthIsKnown || seconds <= length - kMargin);
 }
 
+double PlaceTracker::lengthOf(const PbcEngine::ResumePoint& point) const {
+  for (const auto& [number, video] : videos_) {
+    if (video.seconds >= 0 && point.streamLba == video.lba) return video.seconds;
+    for (const EntriesEntry& chapter : chapters_) {
+      if (chapter.track != number || chapter.isoLba != point.streamLba) continue;
+      if (video.seconds >= 0 && chapter.trackSeconds >= 0) return video.seconds - chapter.trackSeconds;
+    }
+  }
+  return -1;
+}
+
 void PlaceTracker::onLoading(const std::optional<PbcEngine::ResumePoint>& point, double seconds) {
   cutShort_.reset();
   current_.reset();
@@ -17,20 +30,17 @@ void PlaceTracker::onLoading(const std::optional<PbcEngine::ResumePoint>& point,
   Place p;
   p.point = *point;
   p.seconds = seconds;
+  p.isVideo = std::any_of(videos_.begin(), videos_.end(), [&p](const auto& video) {
+    const StreamRef& v = video.second;
+    return p.point.streamLba >= v.lba && p.point.streamLba < v.lba + v.sectorCount;
+  });
+  p.length = lengthOf(p.point);
+  p.lengthIsKnown = p.length >= 0;
   // By its size, 75 sectors a second, more or less: for a video that is
   // damaged at its end, there's nothing better. Not even mpv's word, which is
   // how far it has read then.
   constexpr double kSectorsPerSecond = 75;
-  p.length = static_cast<double>(point->streamSectors) / kSectorsPerSecond;
-  p.lengthIsKnown = false;
-  for (const auto& [number, video] : videos_) {
-    if (point->streamLba < video.lba || point->streamLba >= video.lba + video.sectorCount) continue;
-    p.isVideo = true;
-    if (video.seconds < 0) continue;
-    // All of it, or from a chapter on.
-    p.length = video.seconds * static_cast<double>(point->streamSectors) / static_cast<double>(video.sectorCount);
-    p.lengthIsKnown = true;
-  }
+  if (!p.lengthIsKnown) p.length = static_cast<double>(point->streamSectors) / kSectorsPerSecond;
   current_ = p;
 }
 
@@ -63,10 +73,11 @@ void PlaceTracker::onState(PbcEngine::State::Kind state) {
   playing_ = state == Kind::Playing;
   if (playing_ || state == Kind::Menu) cutShort_.reset();
   // A video that broke off has been seen, as far as it goes, if the disc has
-  // nothing more to go on to. But not if there was more, only unreadable:
-  // that's no end, the disc is as good as cut short there.
+  // nothing more to go on to. But not if there was more, only unreadable, nor
+  // if it couldn't even be opened: that's no end, the disc is as good as cut
+  // short there.
   if (!playing_ && failed_ && failed_->opened && !othersFailed_) failed_.reset();
-  if (state == Kind::End && failed_ && othersFailed_ && failed_->isWorthKeeping()) onCutShort();
+  if (state == Kind::End && failed_ && failed_->isWorthKeeping()) onCutShort();
 }
 
 void PlaceTracker::onUserActed() { failed_.reset(); }

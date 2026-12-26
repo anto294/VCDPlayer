@@ -180,7 +180,7 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
   disc_ = std::move(loaded);
   source_ = source;
   fromDrive_ = fromDrive;
-  places_ = vcd::PlaceTracker(disc_->trackStreams);
+  places_ = vcd::PlaceTracker(disc_->trackStreams, disc_->entriesFile.entries);
 
   pbc_ = std::make_unique<vcd::PbcEngine>(disc_->info, disc_->entriesFile, disc_->lot, disc_->psd, disc_->trackStreams,
                                           disc_->segmentStreams, this, this);
