@@ -18,6 +18,17 @@ constexpr double kScrHz = 90000.0;
 constexpr int64_t kMaxSectorsScanned = 600;
 constexpr int64_t kSectorsPerRead = 16;
 
+using Payloads = std::optional<std::vector<uint8_t>>;
+
+// The payloads of sectors [from, to], or nothing if one can't be read.
+Payloads tryRead(CdxaReader& reader, int64_t from, int64_t to) {
+  try {
+    return reader.readForm2Range(from, to - from + 1);
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
 }  // namespace
 
 std::optional<double> firstPackScr(const uint8_t* data, size_t size) {
@@ -53,16 +64,15 @@ std::optional<double> scrNear(CdxaReader& reader, const StreamRef& stream, int64
     const int64_t from = backward ? std::max(first, lba - scanned - kSectorsPerRead + 1) : lba + scanned;
     const int64_t to = backward ? lba - scanned : std::min(last, from + kSectorsPerRead - 1);
     if (from > to) break;
-    std::vector<uint8_t> payloads;
-    try {
-      payloads = reader.readForm2Range(from, to - from + 1);
-    } catch (const std::exception&) {
-      return std::nullopt;
-    }
+    const Payloads block = tryRead(reader, from, to);
     for (int64_t n = 0; n <= to - from; n++) {
       const int64_t sector = backward ? to - from - n : n;
-      const std::optional<double> scr = firstPackScr(payloads.data() + sector * kForm2DataSize, kForm2DataSize);
-      if (scr) return scr;
+      // With an unreadable sector somewhere in the block (a scratch), the
+      // ones that come before it in the scan still count.
+      const Payloads alone = block ? std::nullopt : tryRead(reader, from + sector, from + sector);
+      if (!block && !alone) return std::nullopt;
+      const uint8_t* payload = block ? block->data() + sector * kForm2DataSize : alone->data();
+      if (const std::optional<double> scr = firstPackScr(payload, kForm2DataSize)) return scr;
     }
   }
   return std::nullopt;

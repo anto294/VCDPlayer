@@ -202,4 +202,11 @@ TEST(mpeg_time_behind_a_postgap_takes_few_reads) {
   CHECK(!vcd::scrNear(reader, stream, 101).has_value());       // nothing after it
   CHECK(!vcd::scrNear(reader, stream, 99, true).has_value());  // nor before
   CHECK(!vcd::scrNear(reader, stream, 400).has_value());       // outside the stream
+
+  // A scratch near the timestamp doesn't hide it, one in the way does.
+  drive.unreadable = {97, 105};
+  CHECK_EQ(vcd::scrNear(reader, stream, 98).value_or(-1), 0.0);
+  CHECK_EQ(vcd::scrNear(reader, stream, 102, true).value_or(-1), 0.0);
+  CHECK(!vcd::scrNear(reader, stream, 95).has_value());
+  CHECK(!vcd::scrNear(reader, stream, 110, true).has_value());
 }
