@@ -21,6 +21,7 @@ struct Track {
   size_t fileIndex = 0;            // which Disc::files entry stores this track
   std::map<int, int64_t> indices;  // index number -> sector position within that file
   int64_t pregap = 0;              // PREGAP sectors: part of the disc, but not stored in the file
+  int64_t postgap = 0;             // POSTGAP, the same after the track
 };
 
 struct Disc {
@@ -37,9 +38,9 @@ Disc parseCue(const std::string& cuePath);
 // Builds the map from the disc's ISO LBAs to positions in the image
 // file(s). ISO LBA 0 is track 1's INDEX 01, which is the numbering ISO9660
 // directory records and the VCD/*.VCD files use. That numbering is NOT the
-// same as the position in the .bin as soon as a track has a PREGAP: those
-// sectors exist on the disc (and are counted by every LBA after them) but
-// aren't stored in the file. Reads the image files' sizes; throws
+// same as the position in the .bin as soon as a track has a PREGAP or a
+// POSTGAP: those sectors exist on the disc (and are counted by every LBA
+// after them) but aren't stored in the file. Reads the image files' sizes; throws
 // std::runtime_error if one is missing.
 DiscImage imageLayout(const Disc& disc);
 

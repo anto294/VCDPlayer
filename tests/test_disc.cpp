@@ -110,6 +110,19 @@ TEST(pregap_shifts_iso_lbas_after_it) {
   CHECK_DISC_ERROR(readHeaderIso(image, SyntheticVcd::kTrack1Sectors + 10), DiscError::Code::CorruptImage);
 }
 
+TEST(postgap_shifts_iso_lbas_after_it) {
+  // The same disc, its two seconds put down as track 1's POSTGAP, or half as
+  // that and half as track 2's PREGAP.
+  for (const char* gaps : {"    POSTGAP 00:02:00\n  TRACK 02 MODE2/2352\n",
+                           "    POSTGAP 00:01:00\n  TRACK 02 MODE2/2352\n    PREGAP 00:01:00\n"}) {
+    test::TempDir dir;
+    SyntheticVcd().saveSingle(dir);
+    test::writeText(dir.file("disc.cue"), std::string("FILE \"disc.bin\" BINARY\n  TRACK 01 MODE2/2352\n") +
+                                              "    INDEX 01 00:00:00\n" + gaps + "    INDEX 01 00:04:00\n");
+    checkSyntheticDisc(vcd::loadDisc(dir.file("disc.cue")));
+  }
+}
+
 TEST(cue_with_utf8_bom) {
   test::TempDir dir;
   test::Image(20).save(dir.file("disc.bin"));

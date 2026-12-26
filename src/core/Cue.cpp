@@ -151,6 +151,7 @@ Disc parseCue(const std::string& cuePath) {
   static const std::regex kFileRe(R"re(^FILE\s+(?:"([^"]+)"|(\S+))\s+(\S+))re", std::regex::icase);
   static const std::regex kTrackRe(R"re(^TRACK\s+(\d{1,3})\s+(\S+))re", std::regex::icase);
   static const std::regex kPregapRe(R"re(^PREGAP\s+(\S+))re", std::regex::icase);
+  static const std::regex kPostgapRe(R"re(^POSTGAP\s+(\S+))re", std::regex::icase);
   static const std::regex kIndexRe(R"re(^INDEX\s+(\d{1,3})\s+(\S+))re", std::regex::icase);
 
   Disc disc;
@@ -185,6 +186,11 @@ Disc parseCue(const std::string& cuePath) {
     if (std::regex_search(line, m, kPregapRe)) {
       if (!currentTrack) throw DiscError(DiscError::Code::CueInvalid, "PREGAP outside of a TRACK.");
       currentTrack->pregap = parseMsf(m[1]);
+      continue;
+    }
+    if (std::regex_search(line, m, kPostgapRe)) {
+      if (!currentTrack) throw DiscError(DiscError::Code::CueInvalid, "POSTGAP outside of a TRACK.");
+      currentTrack->postgap = parseMsf(m[1]);
       continue;
     }
     if (std::regex_search(line, m, kIndexRe)) {
@@ -228,9 +234,9 @@ DiscImage imageLayout(const Disc& disc) {
   const int64_t origin = fileStart[dataTrack.fileIndex] + dataTrack.indices.at(1);
 
   // Region boundaries: each file's start, plus the first stored sector of
-  // every later track with a PREGAP — the disc has `pregap` extra sectors
-  // right before it, so every ISO LBA from there on is that much further
-  // ahead of the file position.
+  // every later track with a PREGAP, or a POSTGAP before it — the disc has
+  // that many extra sectors in between, so every ISO LBA from there on is
+  // that much further ahead of the file position.
   struct Split {
     int64_t global;
     int64_t gap;
@@ -240,10 +246,11 @@ DiscImage imageLayout(const Disc& disc) {
   for (size_t f = 0; f < disc.files.size(); f++) splits.push_back({fileStart[f], 0});
   for (size_t i = 1; i < disc.tracks.size(); i++) {
     const Track& t = disc.tracks[i];
-    if (t.pregap <= 0) continue;
+    const int64_t gap = disc.tracks[i - 1].postgap + t.pregap;
+    if (gap <= 0) continue;
     const auto idx0 = t.indices.find(0);
     const int64_t firstStored = idx0 != t.indices.end() ? idx0->second : t.indices.at(1);
-    splits.push_back({fileStart[t.fileIndex] + firstStored, t.pregap});
+    splits.push_back({fileStart[t.fileIndex] + firstStored, gap});
   }
   std::stable_sort(splits.begin(), splits.end(), [](const Split& a, const Split& b) { return a.global < b.global; });
 
