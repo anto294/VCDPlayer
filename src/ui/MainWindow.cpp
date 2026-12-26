@@ -278,10 +278,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   auto* central = new QWidget(this);
   setCentralWidget(central);
-  // Only filled in full screen, see toggleFullscreen().
-  QPalette black = central->palette();
-  black.setColor(QPalette::Window, Qt::black);
-  central->setPalette(black);
   // Video and panel sit side by side, never overlapping — the video always
   // gets every pixel not spoken for by the panel or its toggle button.
   // toggleRailSpacer_ reserves a slot for panelToggleButton_ between the
@@ -1017,6 +1013,9 @@ void MainWindow::toggleFullscreen() {
   // The video and black around it, edge to edge.
   const int margin = goingFullscreen ? 0 : kWindowMargin;
   centralWidget()->layout()->setContentsMargins(margin, margin, margin, margin);
+  QPalette palette;  // the application's, unless set otherwise
+  if (goingFullscreen) palette.setColor(QPalette::Window, Qt::black);
+  centralWidget()->setPalette(palette);
   centralWidget()->setAutoFillBackground(goingFullscreen);
   menuBar()->setVisible(!goingFullscreen);
   panelToggleButton_->setVisible(!goingFullscreen);
