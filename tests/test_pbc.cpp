@@ -369,6 +369,20 @@ TEST(pause_holds_a_wait) {
   CHECK(!e.engine.isWaiting());
   CHECK_EQ(e.host.lastTrack(), 3);
 
+  // Paused, the user goes back in the item and then to its end again: the
+  // disc must not go on by itself.
+  e.engine.onEof();
+  e.engine.onRemoteButton(RemoteButton::Pause);
+  e.engine.onPlayingAgain();
+  e.engine.onEof();
+  CHECK(!e.engine.isWaiting());
+  CHECK(!e.host.has(TimerId::Navigation));
+  e.engine.onEof();  // twice, even
+  CHECK(!e.host.has(TimerId::Navigation));
+  e.engine.onRemoteButton(RemoteButton::Play);
+  CHECK(e.engine.isWaiting());
+  CHECK(e.host.has(TimerId::Navigation));
+
   // Held, then something else is chosen: the wait is gone for good.
   e.engine.onEof(ItemEnd::Still);
   e.engine.onRemoteButton(RemoteButton::Pause);

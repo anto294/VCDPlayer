@@ -184,7 +184,12 @@ void PbcEngine::startSelectionWait(int64_t extraMs) {
 }
 
 void PbcEngine::startWait(int64_t ms, std::function<void()> then) {
-  wait_ = Wait{ms, std::move(then)};
+  wait_ = Wait{ms, std::move(then), paused_ ? Wait::State::Held : Wait::State::Running};
+  if (paused_) {
+    timerHost_->cancelTimeout(TimerId::Navigation);
+    if (onWaitingChanged) onWaitingChanged();
+    return;
+  }
   timerHost_->scheduleTimeout(TimerId::Navigation, ms, [this]() {
     if (!wait_) return;
     const std::function<void()> go = std::move(wait_->then);
@@ -360,6 +365,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Play) {
+    paused_ = false;
     if (stopped_ || ended_) {
       start();
     } else if (wait_ && wait_->state == Wait::State::Held) {
@@ -383,6 +389,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Pause) {
+    paused_ = true;
     if (isWaiting()) suspendWait(Wait::State::Held);
     sink_->pause();
     return;
@@ -416,6 +423,7 @@ void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   loaded_ = stream;
   itemOver_ = false;
   sinkInUse_ = true;
+  paused_ = false;  // see sink_->play() below
   sink_->loadAndPlay(stream.lba, stream.sectorCount, startSeconds);
   sink_->play();
 }

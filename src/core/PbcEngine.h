@@ -156,7 +156,8 @@ class PbcEngine {
   // Selection node whose item finished playing: wait `totime`, and extraMs
   // before it, then jump.
   void startSelectionWait(int64_t extraMs = 0);
-  // Does `then` after `ms`, unless something else happens first.
+  // Does `then` after `ms`, unless something else happens first. Under Pause,
+  // the wait only starts with Play.
   void startWait(int64_t ms, std::function<void()> then);
   // Stops the clock of the running wait: held, or put off.
   void suspendWait(Wait::State state);
@@ -199,6 +200,7 @@ class PbcEngine {
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)
   bool ended_ = false;
   bool stopped_ = false;
+  bool paused_ = false;     // by the user, until Play or the next item
   int immediateJumps_ = 0;  // zero-wait jumps since something last played
 };
 
