@@ -20,7 +20,7 @@ class DiscError : public std::runtime_error {
     NotVideoCd,         // readable, but not a Video CD
     CorruptImage,       // a Video CD whose data is truncated or corrupt
     NoDisc,             // a drive with no disc in it
-    DriveNotReady,      // a drive that's getting ready: seconds, normally
+    DriveNotReady,      // a drive that's getting ready, and has to be asked again
     DriveUnreadable,    // a drive that can't be opened, or a disc it can't read
   };
 

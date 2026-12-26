@@ -324,13 +324,12 @@ void DiscSession::checkDisc() {
   runInBackground(
       [check, disc = *disc_]() {
         using Code = vcd::DiscError::Code;
-        // A read error may be a passing one, too: it's given 10 seconds, and
-        // more than one try however long that takes.
+        // A read error may be a passing one, too: they have to go on for 10
+        // seconds.
         constexpr int kMaxReadErrorsMs = 10000;
-        QElapsedTimer elapsed;
-        elapsed.start();
+        QElapsedTimer readErrors;  // since the first one in a row
         vcd::DrivePatience patience;
-        for (int tries = 1; !check->dropped; tries++) {
+        while (!check->dropped) {
           Code why = Code::NoDisc;
           try {
             check->there = vcd::isStillThere(disc);
@@ -339,9 +338,12 @@ void DiscSession::checkDisc() {
             check->there = false;
             why = e.code();
           }
-          const bool again = patience.has(why) ||
-                             (why == Code::DriveUnreadable && (tries == 1 || !elapsed.hasExpired(kMaxReadErrorsMs)));
-          if (!again) return;
+          if (why != Code::DriveUnreadable) {
+            readErrors.invalidate();
+          } else if (!readErrors.isValid()) {
+            readErrors.start();
+          }
+          if (!patience.has(why) && (!readErrors.isValid() || readErrors.hasExpired(kMaxReadErrorsMs))) return;
           std::this_thread::sleep_for(vcd::DrivePatience::kPause);
         }
       },

@@ -132,9 +132,11 @@ class CdioSectorSource final : public SectorSource {
     if (sense && size > static_cast<int>(offsetof(cdio_mmc_request_sense_t, ascq))) {
       const unsigned key = sense->sense_key;
       if (key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x3a) code = DiscError::Code::NoDisc;
-      if (key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x04 && sense->ascq == 0x01) {
-        code = DiscError::Code::DriveNotReady;
-      }
+      const bool gettingReady = key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x04 && sense->ascq == 0x01;
+      // It was reset, or has just got ready: it says so once, instead of
+      // doing what it was asked.
+      const bool somethingNew = key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION;
+      if (gettingReady || somethingNew) code = DiscError::Code::DriveNotReady;
       char text[32];
       std::snprintf(text, sizeof(text), " (sense %X/%02X/%02X)", key, unsigned{sense->asc}, unsigned{sense->ascq});
       detail += text;

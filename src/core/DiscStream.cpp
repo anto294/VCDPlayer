@@ -65,6 +65,7 @@ int64_t DiscStream::read(char* buf, uint64_t size) {
 }
 
 std::vector<uint8_t> DiscStream::readWhenReady(int64_t lba, int64_t count) {
+  patience_.begin();
   while (true) {
     try {
       std::vector<uint8_t> payloads = reader_.readForm2Range(lba, count);

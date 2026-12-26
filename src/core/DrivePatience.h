@@ -16,37 +16,38 @@ class DrivePatience {
 
   static constexpr std::chrono::seconds kGettingReady{20};
   static constexpr std::chrono::seconds kNoDisc{2};
-  // Refusals further apart than this have nothing to do with each other.
+  // What it answered longer ago than this has nothing to do with a new read.
   static constexpr std::chrono::seconds kLongAgo{5};
   // Between a try and the next.
   static constexpr std::chrono::milliseconds kPause{250};
 
+  // To be called before a read, not when trying it again.
+  void begin(Clock::time_point now = Clock::now()) {
+    if (lastError_ && now - *lastError_ > kLongAgo) reset();
+  }
+
   // Whether it's worth trying again after an error. Only after a refusal: at
   // a scratch, the drive has done its best already.
   bool has(DiscError::Code why, Clock::time_point now = Clock::now()) {
-    if (last_ && now - *last_ > kLongAgo) reset();
-    if (why != DiscError::Code::DriveNotReady && why != DiscError::Code::NoDisc) {
-      reset();
-      return false;
-    }
-    last_ = now;
-    if (!since_) since_ = now;
+    lastError_ = now;
     if (why != DiscError::Code::NoDisc) {
       noDiscSince_.reset();
     } else if (!noDiscSince_) {
       noDiscSince_ = now;
     }
+    if (why != DiscError::Code::DriveNotReady && why != DiscError::Code::NoDisc) return false;
+    if (!refusingSince_) refusingSince_ = now;
     if (noDiscSince_ && now - *noDiscSince_ >= kNoDisc) return false;
-    return now - *since_ < kGettingReady;
+    return now - *refusingSince_ < kGettingReady;
   }
 
   // To be called when a read succeeds.
   void reset() { *this = DrivePatience(); }
 
  private:
-  std::optional<Clock::time_point> since_;        // the first refusal in a row
-  std::optional<Clock::time_point> noDiscSince_;  // the first in a row that says there's no disc
-  std::optional<Clock::time_point> last_;         // the last one
+  std::optional<Clock::time_point> refusingSince_;  // the first refusal since it last read something
+  std::optional<Clock::time_point> noDiscSince_;    // the first in a row that says there's no disc
+  std::optional<Clock::time_point> lastError_;
 };
 
 }  // namespace vcd

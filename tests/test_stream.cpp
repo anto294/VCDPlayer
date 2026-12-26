@@ -157,7 +157,7 @@ TEST(stream_ends_when_nothing_more_can_be_read) {
 
 TEST(drive_patience) {
   using Code = vcd::DiscError::Code;
-  constexpr Code kReady = Code::DriveNotReady, kNone = Code::NoDisc;
+  constexpr Code kReady = Code::DriveNotReady, kNone = Code::NoDisc, kScratch = Code::DriveUnreadable;
   const auto at = [](double seconds) {
     using Clock = vcd::DrivePatience::Clock;
     return Clock::time_point() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
@@ -167,8 +167,10 @@ TEST(drive_patience) {
     vcd::DrivePatience p;
     for (double t = 0; t < 20; t += 0.25) CHECK(p.has(kReady, at(t)));
     CHECK(!p.has(kReady, at(20)));
-    CHECK(!p.has(kReady, at(20.1)));  // the next read
-    CHECK(p.has(kReady, at(40)));     // some time later: the user has done something about it
+    p.begin(at(20.1));  // the next read
+    CHECK(!p.has(kReady, at(20.2)));
+    p.begin(at(40));  // some time later: the user has done something about it
+    CHECK(p.has(kReady, at(40.1)));
   }
   {
     // That there's no disc is believed after 2 seconds of nothing else...
@@ -190,14 +192,28 @@ TEST(drive_patience) {
     CHECK(!p.has(kNone, at(20)));  // 20 seconds in all, though
   }
   {
-    // A scratch is no refusal: it does read. So does what comes after.
+    // However long each answer takes.
     vcd::DrivePatience p;
-    CHECK(!p.has(Code::DriveUnreadable, at(0)));
-    CHECK(p.has(kNone, at(1)));
-    CHECK(!p.has(Code::DriveUnreadable, at(2)));
-    CHECK(p.has(kNone, at(3.5)));
-    p.reset();
-    CHECK(p.has(kNone, at(6)));
+    CHECK(p.has(kReady, at(10)));
+    CHECK(p.has(kReady, at(20)));
+    CHECK(!p.has(kReady, at(30)));
+    vcd::DrivePatience q;
+    CHECK(q.has(kNone, at(6)));
+    CHECK(!q.has(kNone, at(12)));
+  }
+  {
+    // A scratch is no refusal, but no sign of getting ready either: with one
+    // read after the other ending in it, the 20 seconds go on.
+    vcd::DrivePatience p;
+    CHECK(!p.has(kScratch, at(0)));
+    CHECK(p.has(kReady, at(1)));
+    CHECK(p.has(kReady, at(15)));
+    CHECK(!p.has(kScratch, at(18)));
+    p.begin(at(18.1));
+    CHECK(p.has(kReady, at(20)));
+    CHECK(!p.has(kReady, at(21)));
+    p.reset();  // it has read something
+    CHECK(p.has(kReady, at(22)));
   }
 }
 
