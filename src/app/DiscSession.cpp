@@ -41,6 +41,7 @@ DiscSession::~DiscSession() {
   // own objects. It ends with the drive's current command, seconds at worst.
   constexpr int kMaxWaitMs = 10000;
   cancelDriveOpen();
+  for (QThread* thread : std::as_const(background_)) thread->requestInterruption();
   for (QThread* thread : std::as_const(background_)) {
     if (thread->wait(kMaxWaitMs)) delete thread;
   }
@@ -318,12 +319,13 @@ void DiscSession::checkDisc() {
   failures_.discCheck = there;
   runInBackground(
       [there, disc = *disc_]() {
-        *there = vcd::isStillThere(disc);
-        // A drive may fail to read once, when it has just spun up or been
-        // stuck on a scratch.
-        for (int retries = 2; retries > 0 && !*there; retries--) {
-          QThread::sleep(1);
+        // More than one try: a drive may fail to read once, when it has just
+        // spun up or been stuck on a scratch.
+        constexpr int kPauseMs = 500;
+        for (int tries = 3; tries > 0 && !QThread::currentThread()->isInterruptionRequested(); tries--) {
           *there = vcd::isStillThere(disc);
+          if (*there) return;
+          QThread::msleep(kPauseMs);
         }
       },
       [this, there]() {
