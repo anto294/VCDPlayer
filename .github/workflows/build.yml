@@ -182,10 +182,9 @@ jobs:
           path: ${{ env.LINUXDEPLOY_CACHE_DIR }}
           # linuxdeploy/linuxdeploy-plugin-qt ship from a rolling "continuous"
           # release, so the key rotates weekly instead of being fixed forever
-          # — trades a little re-downloading for not going stale.
+          # — trades a little re-downloading for not going stale. No
+          # restore-keys: last week's tools would be taken for this week's.
           key: linuxdeploy-${{ matrix.appimage_arch }}-${{ steps.week.outputs.value }}
-          restore-keys: |
-            linuxdeploy-${{ matrix.appimage_arch }}-
 
       - name: Configure
         run: >-
