@@ -56,7 +56,7 @@ Dettagli: %2</translation>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1429"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1431"/>
         <source>No disc</source>
         <translation>Nessun disco</translation>
     </message>
@@ -390,6 +390,11 @@ Dettagli: %2</translation>
         <location filename="../src/ui/MainWindow.cpp" line="1421"/>
         <source>Its picture can&apos;t be read from the disc.</source>
         <translation>Impossibile leggere la sua immagine dal disco.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1423"/>
+        <source>The last item can&apos;t be read from the disc.</source>
+        <translation>Impossibile leggere l&apos;ultimo elemento dal disco.</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="758"/>

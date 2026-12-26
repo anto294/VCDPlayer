@@ -103,8 +103,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // isLookingForDisc() has changed.
   void lookingForDiscChanged();
   // The current item can't be read, and there's nothing else to go on to: a
-  // menu is left without its picture. Or no item can, one after the other,
-  // and playback has been stopped.
+  // menu is left without its picture, or the disc is over. Or no item can,
+  // one after the other, and playback has been stopped.
   void itemUnreadable();
 
  private:

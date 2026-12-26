@@ -338,7 +338,7 @@ void DiscSession::itemOver(vcd::PbcEngine::ItemEnd how) {
   pbc_->onEof(how);
   const bool loadedAnother = currentEntryId_ >= 0 && currentEntryId_ != entryId;
   if (how != vcd::PbcEngine::ItemEnd::Unplayable || loadedAnother) return;
-  if (pbc_->hasItem()) emit itemUnreadable();
+  if (pbc_->hasItem() || isIdle()) emit itemUnreadable();
 }
 
 void DiscSession::itemFailed(vcd::PbcEngine::ItemEnd how) {

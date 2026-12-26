@@ -1419,6 +1419,8 @@ void MainWindow::showDiscStatus() {
   if (itemUnreadable_ &&
       (discState_ == static_cast<int>(Kind::Menu) || discState_ == static_cast<int>(Kind::Playing))) {
     status += QLatin1Char('\n') + tr("Its picture can't be read from the disc.");
+  } else if (itemUnreadable_ && discState_ == static_cast<int>(Kind::End)) {
+    status += QLatin1Char('\n') + tr("The last item can't be read from the disc.");
   }
   remote_->setDiscInfo(currentDiscTitle_, status);
 }
