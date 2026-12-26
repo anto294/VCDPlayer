@@ -302,8 +302,10 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
   // A menu that times out to itself over a picture that can't be read isn't
-  // a disc that can't: the same item again after a wait doesn't count.
-  const bool sameAgain = failedItemsInARow_ > 0 && waitedSinceFailure_ && currentLba_ == lastFailedLba_;
+  // a disc that can't, and is there to choose from: its picture doesn't
+  // count again, after a wait.
+  const bool sameAgain = failedItemsInARow_ > 0 && waitedSinceFailure_ && currentLba_ == lastFailedLba_ &&
+                         pbc_->state().kind == vcd::PbcEngine::State::Kind::Menu;
   waitedSinceFailure_ = false;
   lastFailedLba_ = currentLba_;
   if (!sameAgain) failedItemsInARow_++;
