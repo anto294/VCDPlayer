@@ -128,9 +128,12 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   // then the jump to the timeout list) start.
   selectionPlaysLeft_ = selectionPlays(d);
   notify();
-  if (!playItemRef(d.item.ref)) {  // nothing to play: wait right away
-    leaveOnlyPicture();
-    startSelectionWait();
+  if (playItemRef(d.item.ref)) return;
+  leaveOnlyPicture();
+  if (d.item.ref.kind == ItemRef::Kind::None) {
+    startSelectionWait();  // nothing to play: wait right away
+  } else {
+    selectionItemOver(ItemEnd::Unplayable);  // it isn't on the disc
   }
 }
 
@@ -299,22 +302,31 @@ void PbcEngine::onEof(ItemEnd how) {
     }
     return;
   }
-  if (d.type == PsdType::Selection) {
-    // Replay the item until its loop count runs out, then start waiting
-    // (once: a stray EOF after that must not restart the item).
-    if (selectionPlaysLeft_ == 0) return;
-    if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
-    if (how == ItemEnd::Played && selectionPlaysLeft_ != 0) {
-      playItemRef(d.item.ref);
-      return;
-    }
-    // Nothing to replay: that was the last time, or it's a still picture,
-    // which is there already and would only flicker, or it can't be read, and
-    // won't be the next time either. The still's other plays take their time
-    // all the same; for ever, the menu just stays, open for a choice.
-    const int left = std::exchange(selectionPlaysLeft_, 0);
-    if (left != kPlayForever) startSelectionWait(how == ItemEnd::Still ? left * kStillMs : 0);
+  if (d.type == PsdType::Selection) selectionItemOver(how);
+}
+
+void PbcEngine::selectionItemOver(ItemEnd how) {
+  // Replay the item until its loop count runs out, then start waiting
+  // (once: a stray EOF after that must not restart the item).
+  if (!currentDescriptor_ || selectionPlaysLeft_ == 0) return;
+  if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
+  if (how == ItemEnd::Played && selectionPlaysLeft_ != 0) {
+    playItemRef(currentDescriptor_->item.ref);
+    return;
   }
+  // Nothing to replay: that was the last time, or it's a still picture,
+  // which is there already and would only flicker, or it can't be read, and
+  // won't be the next time either. For ever, the menu just stays, open for a
+  // choice.
+  const int left = std::exchange(selectionPlaysLeft_, 0);
+  if (left == kPlayForever) return;
+  // The still's other plays take their time all the same. So does what can't
+  // be read, as if it were one, when there's something to choose meanwhile:
+  // the time to choose may be all in the item, with no wait after it.
+  int64_t playsMs = 0;
+  if (how == ItemEnd::Still) playsMs = left * kStillMs;
+  if (how == ItemEnd::Unplayable && !currentDescriptor_->choices.empty()) playsMs = (left + 1) * kStillMs;
+  startSelectionWait(playsMs);
 }
 
 void PbcEngine::onPlayingAgain() {

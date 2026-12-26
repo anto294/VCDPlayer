@@ -158,6 +158,8 @@ class PbcEngine {
   void playNextPlaylistItem();
   // Playlist node: wait its delay, which follows every item, and go on.
   void waitAfterPlaylistItem();
+  // Selection node: its item came to an end. Play it again, or start waiting.
+  void selectionItemOver(ItemEnd how);
   // Selection node whose item finished playing: wait `totime`, and extraMs
   // before it, then jump.
   void startSelectionWait(int64_t extraMs = 0);

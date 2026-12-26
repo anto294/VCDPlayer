@@ -200,47 +200,82 @@ TEST(selection_loop_0_replays_item_until_a_choice) {
 }
 
 TEST(selection_does_not_replay_a_still_picture) {
-  // It's there already: showing it again would only make it flicker. Nor one
-  // that can't be read: the menu is there to choose from without it.
-  for (const ItemEnd how : {ItemEnd::Still, ItemEnd::Unplayable}) {
-    for (const int loop : {0, 5, 127}) {
-      PsdBuilder b;
-      b.selection(
-          0, {.item = 2, .choices = {PsdBuilder::slot(2)}, .totime = 0, .loop = loop, .timeout = PsdBuilder::slot(1)});
-      b.playlist(1, {.items = {3}});
-      b.playlist(2, {.items = {4}});
-      Engine e(b);
-      e.engine.start();
-      e.engine.onEof(how);
-      if (loop != 0) {
-        // The still stays for as long as its plays would have taken; what
-        // can't be read has no time of its own. Then the wait (0 here).
-        if (how == ItemEnd::Still) {
-          CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{1000} * (loop - 1));
+  // It's there already: showing it again would only make it flicker.
+  for (const int loop : {0, 5, 127}) {
+    PsdBuilder b;
+    b.selection(
+        0, {.item = 2, .choices = {PsdBuilder::slot(2)}, .totime = 0, .loop = loop, .timeout = PsdBuilder::slot(1)});
+    b.playlist(1, {.items = {3}});
+    b.playlist(2, {.items = {4}});
+    Engine e(b);
+    e.engine.start();
+    e.engine.onEof(ItemEnd::Still);
+    if (loop != 0) {
+      // It stays for as long as its plays would have taken. Then the wait (0
+      // here).
+      CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{1000} * (loop - 1));
+      e.host.fire(TimerId::Navigation);
+      CHECK((e.host.loadedTracks == std::vector<int>{2, 3}));
+      continue;
+    }
+    // For ever: the wait never comes, the menu stays open.
+    CHECK((e.host.loadedTracks == std::vector<int>{2}));
+    CHECK(!e.host.has(TimerId::Navigation));
+    CHECK(e.engine.state().kind == Kind::Menu);
+    e.engine.onRemoteButton(RemoteButton::Number, 1);
+    CHECK_EQ(e.host.lastTrack(), 4);
+  }
+}
+
+TEST(menu_without_its_picture_can_be_chosen_from) {
+  // Whether that can't be read or isn't on the disc at all, there's the time
+  // a still one would give, even with no wait: a menu that times out to
+  // itself would spin otherwise, one that goes on would be passed over.
+  constexpr int kMissing = 99;
+  for (const int item : {2, kMissing}) {
+    for (const int loop : {0, 1, 5}) {
+      for (const bool choose : {true, false}) {
+        PsdBuilder b;
+        b.selection(0, {.item = item,
+                        .choices = {PsdBuilder::slot(2)},
+                        .totime = 0,
+                        .loop = loop,
+                        .timeout = PsdBuilder::slot(1)});
+        b.playlist(1, {.items = {3}});
+        b.playlist(2, {.items = {4}});
+        Engine e(b);
+        e.engine.start();
+        if (item != kMissing) e.engine.onEof(ItemEnd::Unplayable);
+        CHECK(e.engine.state().kind == Kind::Menu);
+        CHECK_EQ(e.host.has(TimerId::Navigation), loop != 0);  // 0: for ever, open until a choice
+        if (choose) {
+          e.engine.onRemoteButton(RemoteButton::Number, 1);
+          CHECK_EQ(e.host.lastTrack(), 4);
+        } else if (loop != 0) {
+          CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{1000} * loop);
           e.host.fire(TimerId::Navigation);
+          CHECK_EQ(e.host.lastTrack(), 3);
         }
-        CHECK((e.host.loadedTracks == std::vector<int>{2, 3}));
-        continue;
       }
-      // For ever: the wait never comes, the menu stays open.
-      CHECK((e.host.loadedTracks == std::vector<int>{2}));
-      CHECK(!e.host.has(TimerId::Navigation));
-      CHECK(e.engine.state().kind == Kind::Menu);
-      e.engine.onRemoteButton(RemoteButton::Number, 1);
-      CHECK_EQ(e.host.lastTrack(), 4);
     }
   }
 }
 
-TEST(selection_with_nothing_to_choose_moves_on_with_loop_0) {
-  // "Play this, then go there": looping for ever would be a dead end.
-  PsdBuilder b;
-  b.selection(0, {.item = 2, .totime = 0, .loop = 0, .timeout = PsdBuilder::slot(1)});
-  b.playlist(1, {.items = {3}});
-  Engine e(b);
-  e.engine.start();
-  e.engine.onEof();
-  CHECK_EQ(e.host.lastTrack(), 3);
+TEST(selection_with_nothing_to_choose_moves_on) {
+  // "Play this, then go there": looping for ever would be a dead end, and
+  // what can't be played has no time of its own.
+  for (const int loop : {0, 1}) {
+    for (const ItemEnd how : {ItemEnd::Played, ItemEnd::Unplayable}) {
+      PsdBuilder b;
+      b.selection(0, {.item = 2, .totime = 0, .loop = loop, .timeout = PsdBuilder::slot(1)});
+      b.selection(1, {.item = 99, .totime = 0, .loop = loop, .timeout = PsdBuilder::slot(2)});  // not on the disc
+      b.playlist(2, {.items = {3}});
+      Engine e(b);
+      e.engine.start();
+      e.engine.onEof(how);
+      CHECK_EQ(e.host.lastTrack(), 3);
+    }
+  }
 }
 
 TEST(selection_loop_replays_item) {
