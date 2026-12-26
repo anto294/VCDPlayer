@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLibraryInfo>
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
@@ -93,6 +94,16 @@ void applyCpuUpscaling(MpvPlayer* player, bool enabled) {
   player->setPropertyDouble("sws-ls", enabled ? kCpuUpscaleLumaSharpen : 0.0);
   player->setPropertyDouble("sws-cs", enabled ? kCpuUpscaleChromaSharpen : 0.0);
 }
+
+// The buttons of message boxes come with Qt's texts, translated only where
+// Qt's own translations are around (or the desktop has its own). They're in
+// ours as well, under Qt's names for them.
+[[maybe_unused]] const char* const kQtButtons[] = {
+    QT_TRANSLATE_NOOP("QPlatformTheme", "OK"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Yes"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&No"),
+    QT_TRANSLATE_NOOP("QGnomeTheme", "&OK"),
+};
 
 QString formatTime(double seconds) {
   const int s = static_cast<int>(std::max(0.0, std::floor(seconds)));
@@ -207,16 +218,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   const QString systemDefault =
       QLocale::system().language() == QLocale::Italian ? QStringLiteral("it") : QStringLiteral("en");
   currentLanguage_ = QSettings().value(QStringLiteral("language"), systemDefault).toString();
-  if (currentLanguage_ != QStringLiteral("en")) {
-    translator_ = new QTranslator(this);
-    if (translator_->load(QStringLiteral(":/i18n/vcdplayer_%1.qm").arg(currentLanguage_))) {
-      qApp->installTranslator(translator_);
-    } else {
-      delete translator_;
-      translator_ = nullptr;
-      currentLanguage_ = QStringLiteral("en");
-    }
-  }
+  loadTranslations();
 
   updateWindowTitle();
   // Preferred size (tall enough for the whole remote panel without
@@ -1126,8 +1128,8 @@ void MainWindow::takeScreenshot() {
   // The file is named here rather than by mpv, which refuses to take two in
   // the same second.
   const QDir dir(ScreenshotDir());
-  const QString name = QStringLiteral("vcdplayer-") +
-                       QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+  const QString name =
+      QStringLiteral("vcdplayer-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
   QString file = dir.filePath(name + QStringLiteral(".jpg"));
   for (int n = 2; QFileInfo::exists(file); n++) file = dir.filePath(QStringLiteral("%1-%2.jpg").arg(name).arg(n));
   const bool saved = dir.mkpath(QStringLiteral(".")) && player_->command({"screenshot-to-file", file}) >= 0;
@@ -1261,23 +1263,32 @@ void MainWindow::setLanguage(const QString& languageCode) {
   if (languageCode == currentLanguage_) return;
   currentLanguage_ = languageCode;
   QSettings().setValue(QStringLiteral("language"), currentLanguage_);
+  loadTranslations();
+  retranslateUi();
+}
 
-  if (translator_) {
-    qApp->removeTranslator(translator_);
-    delete translator_;
-    translator_ = nullptr;
-  }
-  if (currentLanguage_ != QStringLiteral("en")) {
-    translator_ = new QTranslator(this);
-    if (translator_->load(QStringLiteral(":/i18n/vcdplayer_%1.qm").arg(currentLanguage_))) {
-      qApp->installTranslator(translator_);
+void MainWindow::loadTranslations() {
+  for (QTranslator* old : std::exchange(translators_, {})) delete old;  // which uninstalls it
+  if (currentLanguage_ == QStringLiteral("en")) return;                 // what the texts are written in
+
+  // Qt's own texts (its file dialog, where the system hasn't got one), if
+  // this Qt comes with its translations; then ours, which come first.
+  const std::pair<QString, QString> files[] = {
+      {QStringLiteral("qtbase_") + currentLanguage_, QLibraryInfo::path(QLibraryInfo::TranslationsPath)},
+      {QStringLiteral("vcdplayer_") + currentLanguage_, QStringLiteral(":/i18n")},
+  };
+  bool translated = false;  // by ours, the last one
+  for (const auto& [name, folder] : files) {
+    auto* translator = new QTranslator(this);
+    translated = translator->load(name, folder);
+    if (translated) {
+      qApp->installTranslator(translator);
+      translators_.append(translator);
     } else {
-      delete translator_;
-      translator_ = nullptr;
+      delete translator;
     }
   }
-
-  retranslateUi();
+  if (!translated) currentLanguage_ = QStringLiteral("en");  // a language there's no translation for
 }
 
 void MainWindow::retranslateUi() {
@@ -1547,8 +1558,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
     if (url.isLocalFile() && url.toLocalFile().endsWith(".cue", Qt::CaseInsensitive)) {
       // Not right here: a disc may open with a question, and the program
       // that it was dragged from waits for the drop to be over.
-      QMetaObject::invokeMethod(
-          this, [this, path = url.toLocalFile()]() { openDiscPath(path); }, Qt::QueuedConnection);
+      QMetaObject::invokeMethod(this, [this, path = url.toLocalFile()]() { openDiscPath(path); }, Qt::QueuedConnection);
       return;
     }
   }

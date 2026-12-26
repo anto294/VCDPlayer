@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QMainWindow>
 
 #include "../core/PbcEngine.h"
@@ -142,6 +143,8 @@ class MainWindow : public QMainWindow {
   // Switches the active UI language ("en"/"it"), persists the choice, and
   // rebuilds every translatable widget in place — no restart required.
   void setLanguage(const QString& languageCode);
+  // Installs the translations for currentLanguage_ in place of any others.
+  void loadTranslations();
   void retranslateUi();
 
   void applyViewSettingsToUi();
@@ -201,7 +204,7 @@ class MainWindow : public QMainWindow {
   bool laidOutForFullscreen_ = false;
 
   QString currentLanguage_ = QStringLiteral("en");
-  QTranslator* translator_ = nullptr;
+  QList<QTranslator*> translators_;  // installed, for currentLanguage_
 
   QString renderBackendSetting_ = QStringLiteral("auto");
   QString upscaler_ = QStringLiteral("off");  // GPU upscaling preset id (see UpscalerPresets())
