@@ -4,6 +4,7 @@
 
 #include "Cue.h"
 #include "DiscError.h"
+#include "FieldText.h"
 
 namespace vcd {
 
@@ -37,15 +38,6 @@ uint32_t readU32BE(const std::vector<uint8_t>& buf, size_t off, const char* what
          (static_cast<uint32_t>(buf[off + 2]) << 8) | static_cast<uint32_t>(buf[off + 3]);
 }
 
-std::string trimAscii(const std::vector<uint8_t>& buf, size_t off, size_t len, const char* what) {
-  requireBytes(buf, off, len, what);
-  std::string s(reinterpret_cast<const char*>(buf.data() + off), len);
-  const auto start = s.find_first_not_of(' ');
-  if (start == std::string::npos) return "";
-  const auto end = s.find_last_not_of(' ');
-  return s.substr(start, end - start + 1);
-}
-
 }  // namespace
 
 int64_t absoluteMsfToIsoLba(int mm, int ss, int ff) { return msfToLba(mm, ss, ff) - kCdLeadinSectors; }
@@ -58,7 +50,7 @@ VcdInfo parseInfoVcd(const std::vector<uint8_t>& buf) {
   info.id = std::string(reinterpret_cast<const char*>(buf.data()), 8);
   info.versionMajor = buf[8];
   info.systemProfileTag = buf[9];
-  info.album = trimAscii(buf, 0x0a, 16, kWhat);
+  info.album = fieldText(buf.data() + 0x0a, 16);
   info.totalCds = readU16BE(buf, 0x1a, kWhat);
   info.thisCd = readU16BE(buf, 0x1c, kWhat);
   info.statusFlags = buf[0x2b];

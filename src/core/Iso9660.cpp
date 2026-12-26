@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "DiscError.h"
+#include "FieldText.h"
 
 namespace vcd {
 
@@ -16,14 +17,6 @@ constexpr int64_t kPvdLba = 16;
 uint32_t readU32LE(const uint8_t* p) {
   return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
          (static_cast<uint32_t>(p[3]) << 24);
-}
-
-std::string trimAscii(const uint8_t* data, size_t len) {
-  std::string s(reinterpret_cast<const char*>(data), len);
-  const auto start = s.find_first_not_of(' ');
-  if (start == std::string::npos) return "";
-  const auto end = s.find_last_not_of(' ');
-  return s.substr(start, end - start + 1);
 }
 
 std::string toUpperAscii(const std::string& s) {
@@ -40,8 +33,8 @@ PvdInfo readPvd(CdxaReader& reader) {
     throw DiscError(DiscError::Code::NotVideoCd, "ISO9660 Primary Volume Descriptor not found (invalid data track).");
   }
   PvdInfo info;
-  info.systemId = trimAscii(sector.data() + 8, 32);
-  info.volumeId = trimAscii(sector.data() + 40, 32);
+  info.systemId = fieldText(sector.data() + 8, 32);
+  info.volumeId = fieldText(sector.data() + 40, 32);
   const uint8_t* rootRecord = sector.data() + 156;
   info.root.lba = readU32LE(rootRecord + 2);
   info.root.length = readU32LE(rootRecord + 10);

@@ -146,6 +146,16 @@ TEST(cue_with_unquoted_file_name) {
   CHECK(sameFile(disc.files[0], dir.file("disc.bin")));
 }
 
+TEST(zero_padded_names) {
+  SyntheticVcd source;
+  std::memcpy(source.image.form1Payload(16) + 40, "ZEROS\0\0\0\0\0", 10);
+  std::memset(source.image.form1Payload(21) + 0x0a, 0, 16);  // no album name
+  test::TempDir dir;
+  const vcd::LoadedDisc disc = vcd::loadDisc(source.saveSingle(dir));
+  CHECK_EQ(disc.volumeId, std::string("ZEROS"));
+  CHECK_EQ(disc.info.album, std::string());
+}
+
 TEST(cue_errors) {
   test::TempDir dir;
   CHECK_DISC_ERROR(vcd::parseCue(dir.file("missing.cue")), DiscError::Code::CueUnreadable);
