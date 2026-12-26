@@ -13,11 +13,13 @@ namespace vcd {
 // (each with its own file handle or drive), so reads from different mpv
 // threads don't contend over a shared one.
 struct StreamCookie {
-  StreamCookie(VcdStreamRegistry* owner, const DiscImage& image, int64_t lba, int64_t sectorCount)
-      : registry(owner), stream(image, lba, sectorCount) {}
+  StreamCookie(VcdStreamRegistry* owner, const DiscImage& image, int64_t lba, int64_t sectorCount,
+               std::shared_ptr<std::atomic<bool>> brokenFlag)
+      : registry(owner), stream(image, lba, sectorCount), broken(std::move(brokenFlag)) {}
 
   VcdStreamRegistry* registry;
   DiscStream stream;
+  std::shared_ptr<std::atomic<bool>> broken;
 };
 
 namespace {
@@ -27,11 +29,15 @@ constexpr size_t kMaxStreams = 8;
 constexpr size_t kMaxClosed = 4;
 
 int64_t ReadCb(void* cookie, char* buf, uint64_t nbytes) {
+  auto* c = static_cast<StreamCookie*>(cookie);
+  int64_t n = 0;
   try {
-    return static_cast<StreamCookie*>(cookie)->stream.read(buf, nbytes);
+    n = c->stream.read(buf, nbytes);
   } catch (const std::exception&) {
-    return -1;  // out of memory; a C++ exception can't cross into mpv
+    n = -1;  // out of memory; a C++ exception can't cross into mpv
   }
+  *c->broken = n < 0 && !c->stream.cancelled();
+  return n;
 }
 
 int64_t SeekCb(void* cookie, int64_t offset) {
@@ -67,12 +73,13 @@ int OpenCb(void* registry, char* uri, mpv_stream_cb_info* info) {
 VcdStreamRegistry::VcdStreamRegistry() = default;
 VcdStreamRegistry::~VcdStreamRegistry() = default;
 
-std::string VcdStreamRegistry::registerStream(DiscImage image, int64_t lba, int64_t sectorCount) {
+VcdStreamRegistry::Stream VcdStreamRegistry::registerStream(DiscImage image, int64_t lba, int64_t sectorCount) {
   const std::lock_guard<std::mutex> lock(mutex_);
   const int id = nextId_++;
-  streams_.emplace(id, StreamDef{std::move(image), lba, sectorCount});
+  auto broken = std::make_shared<std::atomic<bool>>(false);
+  streams_.emplace(id, StreamDef{std::move(image), lba, sectorCount, broken});
   if (streams_.size() > kMaxStreams) streams_.erase(streams_.begin());
-  return std::string(kProtocol) + "://" + std::to_string(id);
+  return Stream{std::string(kProtocol) + "://" + std::to_string(id), std::move(broken)};
 }
 
 void VcdStreamRegistry::installOn(mpv_handle* mpv) { mpv_stream_cb_add_ro(mpv, kProtocol, this, OpenCb); }
@@ -85,7 +92,7 @@ StreamCookie* VcdStreamRegistry::open(const std::string& uri) {
       def = streams_.at(std::stoi(uri.substr(uri.rfind('/') + 1)));
     }
     // Outside the lock: opening a drive can take a while.
-    return new StreamCookie(this, def.image, def.lba, def.sectorCount);
+    return new StreamCookie(this, def.image, def.lba, def.sectorCount, def.broken);
   } catch (const std::exception&) {
     return nullptr;
   }

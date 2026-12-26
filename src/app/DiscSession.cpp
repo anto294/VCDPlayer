@@ -44,7 +44,7 @@ DiscSession::~DiscSession() {
   // own objects. It ends with the drive's current command, seconds at worst.
   constexpr int kMaxWaitMs = 10000;
   cancelDriveOpen();
-  resetFailures();
+  if (discCheck_) discCheck_->dropped = true;  // telling no one: they're going as well
   for (QThread* thread : std::as_const(background_)) {
     if (thread->wait(kMaxWaitMs)) delete thread;
   }
@@ -80,6 +80,7 @@ QString DiscSession::errorText(const vcd::DiscError& e) {
 
 bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
   cancelDriveOpen();
+  if (isLookingForDisc()) dropDiscCheck();
   vcd::LoadedDisc loaded;
   try {
     loaded = vcd::loadDisc(cuePath.toStdString());
@@ -129,6 +130,7 @@ void DiscSession::findDrives(DrivesFound found) {
 
 void DiscSession::openDrive(const QString& device) {
   cancelDriveOpen();
+  if (isLookingForDisc()) dropDiscCheck();
   struct Result {
     std::optional<vcd::LoadedDisc> disc;
     std::optional<vcd::DiscError> error;
@@ -169,12 +171,11 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
   cancelAllTimeouts();
   // The new engine knows nothing of what the old one loaded, so it could
   // not stop it (e.g. a disc that ends at once, or during the resume
-  // prompt): stop the old disc's item here. A late error from it must not
-  // count against the new disc either.
+  // prompt): stop the old disc's item here.
   if (pbc_) stop();
-  currentEntryId_ = -1;
   pbc_.reset();
   resetFailures();
+  dropDiscCheck();
   disc_ = std::move(loaded);
   source_ = source;
   fromDrive_ = fromDrive;
@@ -202,18 +203,23 @@ bool DiscSession::isIdle() const {
 }
 
 void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
+  using vcd::RemoteButton;
   if (!pbc_) return;
-  // A film of two discs: the first one is over, the second is put in, and
-  // Play pressed.
-  if (fromDrive_ && btn == vcd::RemoteButton::Play && isIdle()) {
-    resetFailures();
-    checkDisc(true);
+  resetFailures();
+  if (btn == RemoteButton::Play && isIdle()) {
+    // A film of two discs: the first one is over, the second is put in, and
+    // Play pressed.
+    if (fromDrive_) {
+      checkDisc(true);
+    } else {
+      emit startRequested();
+    }
     return;
   }
+  if (btn == RemoteButton::Stop || (btn == RemoteButton::Pause && isLookingForDisc())) dropDiscCheck();
   const bool rested = hasRested();
-  resetFailures();
   pbc_->onRemoteButton(btn, number);
-  if (rested && btn != vcd::RemoteButton::Stop) checkDisc();
+  if (rested && btn != RemoteButton::Stop) checkDisc();
 }
 
 void DiscSession::jumpToChapter(int index) {
@@ -240,7 +246,9 @@ bool DiscSession::resume(const vcd::PbcEngine::ResumePoint& point, double startS
 
 void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeconds) {
   if (!disc_) return;
-  const std::string uri = registry_.registerStream(disc_->image, lba, sectorCount);
+  heldEnd_.reset();
+  const vcd::VcdStreamRegistry::Stream stream = registry_.registerStream(disc_->image, lba, sectorCount);
+  itemBroken_ = stream.broken;
   // mpv reads "start" when the file loads, so it must be (re)set for every
   // load: a resume position must not stick to the items after it.
   player_->setPropertyString("start",
@@ -248,16 +256,20 @@ void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeco
   // How far ahead mpv reads (its default is 1 second): enough of a margin
   // for a drive to get over a scratch or a seek without the video stalling.
   player_->setPropertyString("demuxer-readahead-secs", fromDrive_ ? QStringLiteral("15") : QStringLiteral("1"));
-  currentEntryId_ = player_->loadFile(QString::fromStdString(uri));
+  currentEntryId_ = player_->loadFile(QString::fromStdString(stream.uri));
 }
 
 void DiscSession::play() { player_->setPropertyFlag("pause", false); }
 
 void DiscSession::pause() { player_->setPropertyFlag("pause", true); }
 
-// Unloads the item; that never sets eof-reached, so it isn't mistaken for
-// the item finishing.
-void DiscSession::stop() { player_->command({"stop"}); }
+void DiscSession::stop() {
+  // Unloads the item; that never sets eof-reached, so it isn't mistaken for
+  // the item finishing. Nor must an error that's on its way.
+  player_->command({"stop"});
+  currentEntryId_ = -1;
+  heldEnd_.reset();
+}
 
 bool DiscSession::showsStill() const {
   // Its length gives it away, a frame's, which mpv knows once it has the
@@ -304,15 +316,34 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   if (name != QStringLiteral("eof-reached") || !value.isValid() || !pbc_ || !player_->isOnLoadedFile()) return;
   const bool over = player_->getProperty("eof-reached").toBool();
   if (over != value.toBool()) return;  // it changed again, which is on its way
-  if (over) {
-    // Or it ended where it started, whatever its length is said to be: with
-    // no timestamps, or two pictures in it (normal and high resolution), of
-    // which only one is shown.
-    const bool still = showsStill() || player_->getProperty("time-pos").toDouble() < kStillSeconds;
-    pbc_->onEof(still ? vcd::PbcEngine::ItemEnd::Still : vcd::PbcEngine::ItemEnd::Played);
-  } else {
+  if (!over) {
+    heldEnd_.reset();
     pbc_->onPlayingAgain();  // if it was over: a seek back
+    return;
   }
+  // Or it ended where it started, whatever its length is said to be: with no
+  // timestamps, or two pictures in it (normal and high resolution), of which
+  // only one is shown.
+  const bool still = showsStill() || player_->getProperty("time-pos").toDouble() < kStillSeconds;
+  const auto how = still ? vcd::PbcEngine::ItemEnd::Still : vcd::PbcEngine::ItemEnd::Played;
+  if (itemBroken_ && *itemBroken_) {
+    itemFailed(how);  // that wasn't the end of it
+  } else {
+    itemOver(how);
+  }
+}
+
+void DiscSession::itemOver(vcd::PbcEngine::ItemEnd how) {
+  const int64_t entryId = currentEntryId_;
+  pbc_->onEof(how);
+  const bool loadedAnother = currentEntryId_ >= 0 && currentEntryId_ != entryId;
+  if (how != vcd::PbcEngine::ItemEnd::Unplayable || loadedAnother) return;
+  if (pbc_->hasItem()) emit itemUnreadable();
+}
+
+void DiscSession::itemFailed(vcd::PbcEngine::ItemEnd how) {
+  heldEnd_ = how;
+  checkDisc();
 }
 
 void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
@@ -325,7 +356,6 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // next item already (a timeout or a key press), and an earlier item's
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
-  checkDisc();  // it may be the disc that's gone
   constexpr int kMaxFailedItemsInARow = 16;
   if (++failures_.inARow > kMaxFailedItemsInARow) {
     // Nothing but failures, going round and round: enough of that. Unless
@@ -335,18 +365,29 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
       giveUp();
       return;
     }
-    failures_.inARow = 0;
-    failures_.menuOpen = false;
+    resetFailures();
   }
-  pbc_->onEof(vcd::PbcEngine::ItemEnd::Unplayable);
-  if (playlistEntryId == currentEntryId_ && pbc_->hasItem()) emit itemUnreadable();
+  if (failures_.inARow == 1) {
+    itemFailed(vcd::PbcEngine::ItemEnd::Unplayable);
+  } else {
+    // The disc was there a moment ago, so there's no waiting for it.
+    checkDisc();
+    itemOver(vcd::PbcEngine::ItemEnd::Unplayable);
+  }
 }
 
 void DiscSession::checkDisc(bool toStart) {
-  if (failures_.discCheck || !disc_) return;
+  if (!disc_) return;
+  if (toStart && driveOpenCancelled_) return;  // the one being opened starts by itself
+  if (discCheck_) {
+    if (!toStart || discCheck_->toStart) return;
+    discCheck_->toStart = true;
+    emit lookingForDiscChanged();
+    return;
+  }
   const auto check = std::make_shared<DiscCheck>();
   check->toStart = toStart;
-  failures_.discCheck = check;
+  discCheck_ = check;
   if (toStart) emit lookingForDiscChanged();
   runInBackground(
       [check, disc = *disc_]() {
@@ -361,7 +402,7 @@ void DiscSession::checkDisc(bool toStart) {
             check->answer = vcd::lookForDisc(disc);
             if (check->answer != vcd::DiscPresence::Gone) return;
           } catch (const vcd::DiscError& e) {
-            check->answer = vcd::DiscPresence::Gone;
+            check->answer.reset();
             why = e.code();
           }
           if (!patience.has(why)) return;
@@ -370,33 +411,41 @@ void DiscSession::checkDisc(bool toStart) {
       },
       [this, check]() {
         if (check->dropped) return;
-        failures_.discCheck.reset();
+        discCheck_.reset();
         if (check->toStart) emit lookingForDiscChanged();
         onDiscChecked(*check);
       });
 }
 
+void DiscSession::dropDiscCheck() {
+  const bool wasLooking = isLookingForDisc();
+  if (discCheck_) discCheck_->dropped = true;
+  discCheck_.reset();
+  if (wasLooking) emit lookingForDiscChanged();
+}
+
 void DiscSession::onDiscChecked(const DiscCheck& check) {
   using vcd::DiscPresence;
-  if (check.toStart && check.answer == DiscPresence::Same) {
-    pbc_->onRemoteButton(vcd::RemoteButton::Play);
+  const std::optional<vcd::PbcEngine::ItemEnd> held = std::exchange(heldEnd_, std::nullopt);
+  if (check.answer == DiscPresence::Same) {
+    if (check.toStart && isIdle()) emit startRequested();
+    if (held) itemOver(*held);
   } else if (check.toStart || check.answer == DiscPresence::Another) {
-    emit discChanged();
-  } else if (check.answer == DiscPresence::Gone) {
+    stopUnasked();
+    if (!driveOpenCancelled_) emit discChanged();  // or else it's being opened already
+  } else if (check.answer == DiscPresence::Gone || held || failures_.inARow > 0) {
+    // Or there's no telling, but it's not as if it could be played.
     giveUp();
   }
 }
 
-void DiscSession::resetFailures() {
-  const bool wasLooking = isLookingForDisc();
-  if (failures_.discCheck) failures_.discCheck->dropped = true;
-  failures_ = {};
-  if (wasLooking) emit lookingForDiscChanged();
+void DiscSession::stopUnasked() {
+  emit aboutToStop();
+  resetFailures();
+  pbc_->onRemoteButton(vcd::RemoteButton::Stop);
 }
 
 void DiscSession::giveUp() {
-  // As if Stop had been pressed, so that Play starts the disc over.
-  resetFailures();
-  pbc_->onRemoteButton(vcd::RemoteButton::Stop);
+  stopUnasked();
   emit itemUnreadable();
 }

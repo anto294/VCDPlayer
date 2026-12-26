@@ -2,6 +2,7 @@
 
 #include <mpv/client.h>
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -33,10 +34,15 @@ class VcdStreamRegistry {
   VcdStreamRegistry(const VcdStreamRegistry&) = delete;
   VcdStreamRegistry& operator=(const VcdStreamRegistry&) = delete;
 
-  // Registers a stream (disc image + ISO LBA + Form2 sector count) and
-  // returns the URI to pass to `loadfile` ("vcdxa://<id>"). Good for the
-  // file being loaded: only the last few streams are remembered.
-  std::string registerStream(DiscImage image, int64_t lba, int64_t sectorCount);
+  struct Stream {
+    std::string uri;  // what to pass to `loadfile` ("vcdxa://<id>")
+    // Whether the last read from it has failed, other than for being stopped.
+    // For mpv, that's as good an end as any.
+    std::shared_ptr<const std::atomic<bool>> broken;
+  };
+  // Registers a stream: disc image, ISO LBA and Form2 sector count. Good for
+  // the file being loaded: only the last few streams are remembered.
+  Stream registerStream(DiscImage image, int64_t lba, int64_t sectorCount);
 
   // Registers the "vcdxa" protocol on this mpv_handle. Must be called only
   // once, before any `loadfile` that uses a "vcdxa://" URI.
@@ -53,6 +59,7 @@ class VcdStreamRegistry {
     DiscImage image;
     int64_t lba = 0;
     int64_t sectorCount = 0;
+    std::shared_ptr<std::atomic<bool>> broken;
   };
 
   std::mutex mutex_;

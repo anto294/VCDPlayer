@@ -432,6 +432,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     discState_ = static_cast<int>(vcd::PbcEngine::State::Kind::Loading);
     discHasPbc_ = pbcEnabled;
     itemUnreadable_ = false;
+    cutShort_ = false;
     showDiscStatus();
     updateMpris();
   });
@@ -441,8 +442,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     choiceCount_ = choiceCount;
     firstChoice_ = firstChoice;
     itemUnreadable_ = false;
+    if (!session_->isIdle()) cutShort_ = false;
     showDiscStatus();
     updateMpris();
+  });
+  connect(session_, &DiscSession::startRequested, this, &MainWindow::startOver);
+  connect(session_, &DiscSession::aboutToStop, this, [this]() {
+    saveResumePoint();
+    if (!session_->isIdle()) cutShort_ = true;
   });
   connect(session_, &DiscSession::itemUnreadable, this, [this]() {
     itemUnreadable_ = true;
@@ -453,11 +460,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     updateMpris();
   });
   connect(session_, &DiscSession::driveOpenFinished, this, &MainWindow::onDriveOpenFinished);
-  connect(session_, &DiscSession::discChanged, this, [this]() {
-    saveResumePoint();  // for the disc that was there, which has nothing more to play
-    session_->sendRemoteButton(vcd::RemoteButton::Stop);
-    readDrive(session_->source());
-  });
+  connect(session_, &DiscSession::discChanged, this, [this]() { readDrive(session_->source()); });
   connect(session_, &DiscSession::lookingForDiscChanged, this, &MainWindow::showDiscStatus);
 
   applyViewSettingsToUi();
@@ -887,8 +890,8 @@ void MainWindow::readDrive(const QString& device) {
   // The busy cursor is popped by onDriveOpenFinished(), which follows
   // every DiscSession::openDrive() exactly once.
   QGuiApplication::setOverrideCursor(Qt::BusyCursor);
-  remote_->setStatus(tr("Reading the disc in %1…").arg(device));
   session_->openDrive(device);
+  remote_->setStatus(tr("Reading the disc in %1…").arg(device));
 #else
   (void)device;
 #endif
@@ -989,7 +992,7 @@ void MainWindow::saveResumePoint() {
   // the video is still being opened, or looked through for where to go on,
   // which takes a drive some time: what was saved still holds.
   const bool notYet = point && (!length.isValid() || !position.isValid());
-  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || notYet) return;
+  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || notYet || cutShort_) return;
 
   const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
@@ -1024,9 +1027,11 @@ bool MainWindow::offerResume(const QString& path) {
     point.playlistIndex = m.value(QStringLiteral("index")).toInt();
     const double time = m.value(QStringLiteral("time")).toDouble();
 
+    askingToResume_ = true;
     const auto answer =
         QMessageBox::question(this, tr("Resume playback"), tr("Resume where you left off (%1)?").arg(formatTime(time)),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+    askingToResume_ = false;
     const bool resumed = answer == QMessageBox::Yes && session_->resume(point, time);
     // Used up, unless it's where the disc is now: closing it saves a fresh
     // one, as soon as there is one (see saveResumePoint()).
@@ -1053,7 +1058,15 @@ void MainWindow::openDiscPath(const QString& cuePath) {
   if (!offerResume(resumeKey())) session_->start();
 }
 
-void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) { session_->sendRemoteButton(btn, number); }
+void MainWindow::startOver() {
+  if (askingToResume_) return;  // and Play was pressed again, outside of this window
+  if (!cutShort_ || !offerResume(resumeKey())) session_->start();
+}
+
+void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) {
+  if (btn == vcd::RemoteButton::Stop) cutShort_ = false;
+  session_->sendRemoteButton(btn, number);
+}
 
 void MainWindow::togglePlayPause() {
   // mpv pauses by itself at the end of an item, which isn't to say that the

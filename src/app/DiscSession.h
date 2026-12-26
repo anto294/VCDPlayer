@@ -63,7 +63,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   bool isWaiting() const { return pbc_ && pbc_->isWaiting(); }
   // Play was pressed with the disc stopped or at its end: it starts over once
   // it's clear that it's still the one in the drive.
-  bool isLookingForDisc() const { return failures_.discCheck && failures_.discCheck->toStart; }
+  bool isLookingForDisc() const { return discCheck_ && discCheck_->toStart; }
 
   // The open disc's parsed structure (nullptr if none): for the chapter
   // list and the Disc information dialog.
@@ -89,9 +89,16 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void driveOpenFinished(bool ok, QString errorMessage);
   // isWaiting() may have changed.
   void waitingChanged();
+  // Play was pressed with the disc stopped or at its end, and it's there:
+  // it's to be started, with start() or resume().
+  void startRequested();
+  // The disc is about to be stopped, but not because the user said so: it
+  // can't be read any more, or isn't there. The last moment to see where it
+  // has got to.
+  void aboutToStop();
   // There's another disc in the drive that the open one came from, to be
   // opened in its place. (Or none, if it was about to be started over: that
-  // tells the user.)
+  // tells the user.) The open one has been stopped.
   void discChanged();
   // isLookingForDisc() has changed.
   void lookingForDiscChanged();
@@ -149,30 +156,45 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   PendingTimer navigationTimer_;
   PendingTimer digitEntryTimer_;
 
-  // mpv's playlist entry for the item loaded last (see onMpvEndFile()).
+  // mpv's playlist entry for the item loaded last, -1 once it's stopped (see
+  // onMpvEndFile()).
   int64_t currentEntryId_ = -1;
+  std::shared_ptr<const std::atomic<bool>> itemBroken_;  // VcdStreamRegistry::Stream::broken of that item
+
+  // The current item is over: the disc goes on from there.
+  void itemOver(vcd::PbcEngine::ItemEnd how);
+  // The same for one that couldn't be read, or not to its end: only once it's
+  // clear that the disc is still there. If it isn't, it's this item that it
+  // was at.
+  void itemFailed(vcd::PbcEngine::ItemEnd how);
+  std::optional<vcd::PbcEngine::ItemEnd> heldEnd_;  // until then
+
   // Items that mpv failed to open or play (see onMpvEndFile()), since one
-  // that played or the user doing something.
-  struct DiscCheck {
-    vcd::DiscPresence answer = vcd::DiscPresence::Same;
-    bool toStart = false;              // see isLookingForDisc()
-    std::atomic<bool> dropped{false};  // it's of no use any more
-  };
+  // that it did, or the user doing something.
   struct Failures {
     int inARow = 0;
-    bool menuOpen = false;                 // there was a menu to choose from in the meantime
-    std::shared_ptr<DiscCheck> discCheck;  // checkDisc()'s, until it's over
+    bool menuOpen = false;  // there was a menu to choose from in the meantime
   };
   Failures failures_;
-  void resetFailures();
+  void resetFailures() { failures_ = {}; }
+
   // Looks for the disc, and stops playback if it's gone, or sees to it that
-  // another one in its place is opened. Or, toStart: starts the disc over if
+  // another one in its place is opened. Or, toStart: has the disc started if
   // it's there. Answers later: a drive may take seconds to say so.
   void checkDisc(bool toStart = false);
+  struct DiscCheck {
+    std::optional<vcd::DiscPresence> answer;  // none: there's no telling
+    bool toStart = false;                     // see isLookingForDisc()
+    std::atomic<bool> dropped{false};         // it's of no use any more
+  };
+  std::shared_ptr<DiscCheck> discCheck_;  // the one going on, if any
   void onDiscChecked(const DiscCheck& check);
+  void dropDiscCheck();
   // Whether a disc in a drive hasn't played for long enough to be changed.
   bool hasRested() const;
   QElapsedTimer idleSince_;  // since when nothing plays, if so
-  // Stops, saying that the disc can't be read.
+  // Stops, as if Stop had been pressed: Play starts the disc over.
+  void stopUnasked();
+  // The same, saying that the disc can't be read.
   void giveUp();
 };

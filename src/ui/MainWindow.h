@@ -95,6 +95,8 @@ class MainWindow : public QMainWindow {
   // "Go to chapter": one entry per ENTRIES.VCD entry of the open disc.
   void fillChapterMenu(QMenu* menu);
   bool offerResume(const QString& path);  // path: a resumeKey()
+  // Play, with the disc stopped or at its end.
+  void startOver();
   void sendRemoteButton(vcd::RemoteButton btn, int number = 0);
   // Space bar: Play if paused/stopped/ended, Pause if playing.
   void togglePlayPause();
@@ -173,6 +175,10 @@ class MainWindow : public QMainWindow {
   int firstChoice_ = 1;
   bool discHasPbc_ = false;
   bool itemUnreadable_ = false;  // see DiscSession::itemUnreadable()
+  // The disc was stopped unasked (DiscSession::aboutToStop()), in the middle
+  // of something: the resume point saved then is good until it plays again.
+  bool cutShort_ = false;
+  bool askingToResume_ = false;  // offerResume()'s question is on screen
   bool playerIdle_ = true;       // mpv's core-idle
   VideoWidget* video_;
   RemotePanel* remote_;

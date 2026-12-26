@@ -39,6 +39,7 @@ class DiscStream {
   // command in progress does, and any later one at once. Can be called from
   // any thread, unlike the rest.
   void cancel() { cancelled_ = true; }
+  bool cancelled() const { return cancelled_; }
 
   // Closes the files or the drive; nothing but cancel() may follow.
   void close() { reader_.close(); }
