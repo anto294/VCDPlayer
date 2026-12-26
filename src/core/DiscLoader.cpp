@@ -39,13 +39,13 @@ std::vector<uint8_t> readOptionalFile(CdxaReader& reader, const DirRecord& root,
   }
 }
 
-// The disc's chapters, none if ENTRIES.VCD isn't of any use.
-EntriesFile readEntries(CdxaReader& reader, const DirRecord& root) {
+// The disc's chapters. Nothing if ENTRIES.VCD is there but of no use.
+std::optional<EntriesFile> readEntries(CdxaReader& reader, const DirRecord& root) {
   try {
-    const std::vector<uint8_t> file = readOptionalFile(reader, root, "VCD/ENTRIES.VCD");
-    return file.empty() ? EntriesFile{} : parseEntriesVcd(file);
+    const std::optional<DirEntry> entry = resolvePath(reader, root, "VCD/ENTRIES.VCD");
+    return entry ? parseEntriesVcd(readWholeFile(reader, *entry)) : EntriesFile{};
   } catch (const DiscError&) {
-    return {};
+    return std::nullopt;
   }
 }
 
@@ -99,8 +99,10 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   out.info = parseInfoVcd(readWholeFile(fsReader, *infoEntry));
 
   // Chapters and menus are worth having, but the videos play without them.
-  out.entriesFile = readEntries(fsReader, pvd.root);
-  if (out.info.pbcEnabled) {
+  // Menus only make sense with the chapters, which their play lists name.
+  const std::optional<EntriesFile> entries = readEntries(fsReader, pvd.root);
+  out.entriesFile = entries.value_or(EntriesFile{});
+  if (out.info.pbcEnabled && entries) {
     out.lot = readOptionalFile(fsReader, pvd.root, "VCD/LOT.VCD");
     out.psd = readOptionalFile(fsReader, pvd.root, "VCD/PSD.VCD");
   }

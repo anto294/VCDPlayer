@@ -282,6 +282,13 @@ TEST(disc_opens_without_its_chapters_and_menus) {
   CHECK(disc.psd.empty());
   CHECK_EQ(disc.trackStreams.count(2), size_t{1});
 
+  drive.unreadable = {22};  // only the chapters, which the menus refer to
+  disc = vcd::loadDisc(tracks, drive.image());
+  CHECK(disc.lot.empty() && disc.psd.empty());
+  drive.unreadable = {24};  // only the menus
+  disc = vcd::loadDisc(tracks, drive.image());
+  CHECK_EQ(disc.entriesFile.entries.size(), size_t{2});
+
   drive.unreadable = {21};  // INFO.VCD: this one says it's a Video CD at all
   CHECK_DISC_ERROR(vcd::loadDisc(tracks, drive.image()), DiscError::Code::DriveUnreadable);
 }
