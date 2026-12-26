@@ -384,6 +384,8 @@ void MpvPlayer::processMpvEvents() {
       emit endFile(static_cast<int>(endFileEvent->reason), endFileEvent->playlist_entry_id);
     } else if (event->event_id == MPV_EVENT_FILE_LOADED) {
       emit fileLoaded();
+    } else if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+      emit playbackRestarted();
     } else if (event->event_id == MPV_EVENT_LOG_MESSAGE) {
       auto* msg = static_cast<mpv_event_log_message*>(event->data);
       emit logMessage(QString("[%1/%2] %3").arg(msg->prefix, msg->level, QString::fromUtf8(msg->text).trimmed()));

@@ -88,6 +88,8 @@ class MpvPlayer : public QObject {
   // playlistEntryId: the entry that ended (see loadFile()).
   void endFile(int reason, qint64 playlistEntryId);
   void fileLoaded();
+  // Playback goes on from another position: after a seek, or in a new file.
+  void playbackRestarted();
   void logMessage(const QString& text);
 
  private:

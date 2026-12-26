@@ -1437,8 +1437,11 @@ void MainWindow::setupMpris() {
     if (lastDuration_ <= 0) return;
     seconds = std::clamp(seconds, 0.0, lastDuration_);
     player_->command({"seek", QString::number(seconds, 'f', 3), "absolute"});
-    emit mpris_->seeked(static_cast<qlonglong>(seconds * 1e6));
   };
+  // Clients count on from the last position they know of, so they have to be
+  // told of every jump, also those made here.
+  connect(player_, &MpvPlayer::playbackRestarted, mpris_,
+          [this]() { emit mpris_->seeked(static_cast<qlonglong>(mpris_->positionSeconds() * 1e6)); });
   connect(mpris_, &Mpris::seekRequested, this,
           [this, seekTo](double offset) { seekTo(player_->getProperty("time-pos").toDouble() + offset); });
   connect(mpris_, &Mpris::setPositionRequested, this, seekTo);
