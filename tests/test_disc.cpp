@@ -245,6 +245,18 @@ TEST(loads_a_disc_through_a_sector_source) {
   CHECK_DISC_ERROR(reader.readForm2Range(drive.disc.sectors() - 1, 2), DiscError::Code::CorruptImage);
 }
 
+TEST(tracks_with_nothing_in_them_are_left_out) {
+  SyntheticVcd source;
+  uint8_t* mpegav = source.image.form1Payload(20);
+  const size_t off = SyntheticVcd::dirRecord(mpegav, "AVSEQ01.DAT;1", SyntheticVcd::kVideoIsoLba,
+                                             SyntheticVcd::kVideoSectors * 2048, false);
+  SyntheticVcd::dirRecord(mpegav + off, "AVSEQ02.DAT;1", SyntheticVcd::kVideoIsoLba, 0, false);
+  test::FakeDrive drive(source.wholeDisc());
+  const vcd::LoadedDisc disc = vcd::loadDisc(vcd::Disc{}, drive.image());
+  CHECK_EQ(disc.trackStreams.size(), size_t{1});
+  CHECK_EQ(disc.trackStreams.count(2), size_t{1});
+}
+
 TEST(sector_source_read_errors_reach_the_caller) {
   test::FakeDrive drive(SyntheticVcd().wholeDisc());
   drive.unreadable = {50};

@@ -130,7 +130,7 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
       if (!std::regex_match(it.name, m, kTrackRe)) continue;
       const int trackNumber = std::stoi(m[1]) + 1;
       if (trackNumber < 2 || (followCue && cueTracks.count(trackNumber) == 0)) continue;
-      if (!inImage(out.image, it.lba)) continue;
+      if (it.length == 0 || !inImage(out.image, it.lba)) continue;
       const int64_t sectorCount = (it.length + kForm1DataSize - 1) / kForm1DataSize;
       out.trackStreams[trackNumber] = StreamRef{it.lba, sectorCount};
     }

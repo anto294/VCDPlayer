@@ -849,6 +849,18 @@ TEST(resume_plain_track_and_reject_bogus_points) {
   CHECK(fresh.host.loadedTracks.empty());
 }
 
+TEST(jump_to_an_entry_of_an_empty_track_is_ignored) {
+  FakeHost host;
+  std::map<int, vcd::StreamRef> streams = tracks();
+  streams[3].sectorCount = 0;
+  PbcEngine engine(vcd::VcdInfo{}, entries(), {}, {}, streams, {}, &host, &host);
+  engine.start();
+  engine.jumpToEntry(2);  // at track 3
+  CHECK((host.loadedTracks == std::vector<int>{2}));
+  engine.jumpToEntry(1);
+  CHECK((host.loadedTracks == std::vector<int>{2, 2}));
+}
+
 TEST(entry_item_past_its_track_is_unplayable) {
   // A play list whose first item is ENTRIES.VCD entry 1 (item id 100 + n),
   // pointing 50 sectors into a 10-sector track: skipped, not played as an

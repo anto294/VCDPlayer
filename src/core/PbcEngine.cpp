@@ -493,7 +493,7 @@ void PbcEngine::jumpToEntry(int entryIndex) {
   if (entryIndex < 0 || static_cast<size_t>(entryIndex) >= entriesFile_.entries.size()) return;
   const EntriesEntry& entry = entriesFile_.entries[entryIndex];
   const auto it = trackStreams_.find(entry.track);
-  if (it == trackStreams_.end()) return;
+  if (it == trackStreams_.end() || it->second.sectorCount <= 0) return;
   cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
