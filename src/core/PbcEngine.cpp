@@ -130,21 +130,35 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
 void PbcEngine::playNextPlaylistItem() {
   if (!currentDescriptor_ || currentDescriptor_->type != PsdType::Playlist) return;
   const PsdDescriptor& d = *currentDescriptor_;
-  // Items that can't be resolved are skipped, like a player would.
   while (++playlistIndex_ < static_cast<int>(d.items.size())) {
-    if (playItemRef(d.items[playlistIndex_].ref)) return;
+    const ItemRef& item = d.items[playlistIndex_].ref;
+    if (playItemRef(item)) return;
+    // "Play nothing" is an item like the others, just its wait. Those that
+    // can't be resolved are skipped, like a player would.
+    if (item.kind == ItemRef::Kind::None && totimeToMs(d.delayTime).value_or(0) > 0) {
+      waitAfterPlaylistItem();
+      return;
+    }
   }
 
-  // Whole list played: wait its "wait time" (same encoding as a selection's
-  // totime, 255 = until the user does something), then go to nextOfs.
-  const std::optional<int64_t> waitMs = totimeToMs(d.delayTime);
-  if (!waitMs || d.nextOfs.kind != PsdOfs::Kind::Offset) return;
-  const int64_t offset = d.nextOfs.byteOffset;
-  if (*waitMs == 0) {
-    jumpImmediately(offset);
-  } else {
-    timerHost_->scheduleTimeout(TimerId::Navigation, *waitMs, [this, offset]() { goTo(offset); });
+  // Whole list played. With a wait of 255 it stays there until the user
+  // does something.
+  if (totimeToMs(d.delayTime) && d.nextOfs.kind == PsdOfs::Kind::Offset) jumpImmediately(d.nextOfs.byteOffset);
+}
+
+void PbcEngine::waitAfterPlaylistItem() {
+  if (!currentDescriptor_) return;
+  // Without end (255), it's taken to be about the list: held after its
+  // first item, the others would never play.
+  const int64_t waitMs = totimeToMs(currentDescriptor_->delayTime).value_or(0);
+  if (waitMs == 0) {
+    playNextPlaylistItem();
+    return;
   }
+  timerHost_->scheduleTimeout(TimerId::Navigation, waitMs, [this]() {
+    immediateJumps_ = 0;
+    playNextPlaylistItem();
+  });
 }
 
 void PbcEngine::startSelectionWait() {
@@ -221,7 +235,7 @@ void PbcEngine::onEof(ItemEnd how) {
   if (!currentDescriptor_) return;
   const PsdDescriptor& d = *currentDescriptor_;
   if (d.type == PsdType::Playlist) {
-    playNextPlaylistItem();
+    waitAfterPlaylistItem();
     return;
   }
   if (d.type == PsdType::Selection) {

@@ -248,19 +248,45 @@ TEST(selection_loop_replays_item) {
   CHECK_EQ(e.host.loadedTracks.size(), size_t{3});
 }
 
-TEST(playlist_plays_every_item_then_waits) {
+TEST(playlist_waits_after_every_item) {
+  // "Time in seconds to wait after each playback of <play-item>"
+  // (vcdimager's manual): how a slide show is made.
   PsdBuilder b;
   b.playlist(0, {.items = {2, 3, 4}, .wait = 2, .next = PsdBuilder::slot(1)});
   b.selection(1, {.item = 5, .choices = {PsdBuilder::slot(0)}});
   Engine e(b);
   e.engine.start();
-  e.engine.onEof();
-  e.engine.onEof();
-  CHECK((e.host.loadedTracks == std::vector<int>{2, 3, 4}));
-  e.engine.onEof();
-  CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{2000});
+  for (const int track : {2, 3, 4}) {
+    CHECK_EQ(e.host.lastTrack(), track);
+    e.engine.onEof(ItemEnd::Still);
+    CHECK_EQ(e.host.lastTrack(), track);
+    CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{2000});
+    e.host.fire(TimerId::Navigation);
+  }
+  CHECK_EQ(e.host.lastTrack(), 5);  // once each: on to the menu right after the last wait
+}
+
+TEST(playlist_without_a_wait_plays_straight_through) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3}, .wait = 0, .next = PsdBuilder::slot(1)});
+  b.playlist(1, {.items = {4, 5}, .wait = 255, .next = PsdBuilder::slot(0)});  // stays after the last
+  Engine e(b);
+  e.engine.start();
+  for (int i = 0; i < 6; i++) e.engine.onEof();
+  CHECK((e.host.loadedTracks == std::vector<int>{2, 3, 4, 5}));
+  CHECK(!e.host.has(TimerId::Navigation));
+  CHECK(e.engine.state().kind == Kind::Playing);
+}
+
+TEST(playlist_item_that_plays_nothing_is_a_pause) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {0, 99, 2}, .wait = 3, .next = PsdBuilder::slot(0)});  // 99: no such track, skipped
+  Engine e(b);
+  e.engine.start();
+  CHECK(e.host.loadedTracks.empty());
+  CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{3000});
   e.host.fire(TimerId::Navigation);
-  CHECK_EQ(e.host.lastTrack(), 5);
+  CHECK_EQ(e.host.lastTrack(), 2);
 }
 
 namespace {

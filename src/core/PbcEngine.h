@@ -122,9 +122,10 @@ class PbcEngine {
   void goTo(std::optional<int64_t> byteOffset);
   // Returns false if the item can't be played (none, unknown, unresolved).
   bool playItemRef(const ItemRef& ref);
-  // Playlist node: play its next item, or once all are done wait its
-  // delay and go to nextOfs.
+  // Playlist node: play its next item, or once all are done go to nextOfs.
   void playNextPlaylistItem();
+  // Playlist node: wait its delay, which follows every item, and go on.
+  void waitAfterPlaylistItem();
   // Selection node whose item finished playing: wait `totime`, then jump.
   void startSelectionWait();
   void playPlainTrack(int trackNumber);
