@@ -66,7 +66,7 @@ void PbcEngine::start() {
   paused_ = false;
   immediateJumps_ = 0;
   lastTrack_ = 0;
-  playing_ = {};
+  if (!sinkInUse_) playing_ = {};
   currentDescriptor_.reset();
   plainTrack_.reset();
   if (pbcAvailable()) {

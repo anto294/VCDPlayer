@@ -988,6 +988,22 @@ TEST(next_forgets_what_played_before_a_restart) {
   }
 }
 
+TEST(what_is_left_on_screen_can_be_put_back_there) {
+  // Return, from the end of a chapter under Pause, to a disc that starts with
+  // a pause of its own: the chapter's last picture stays.
+  PsdBuilder b;
+  b.playlist(0, {.items = {0, 10}, .wait = 5});
+  Engine e(b);
+  e.engine.jumpToEntry(2);
+  e.engine.onRemoteButton(RemoteButton::Pause);
+  e.engine.onEof();
+  e.engine.onRemoteButton(RemoteButton::Return);
+  CHECK_EQ(e.host.stops, 0);
+  const auto point = e.engine.resumePoint();
+  CHECK_EQ(point.value_or(PbcEngine::ResumePoint{}).plainTrack, 3);
+  CHECK(e.engine.resume(*point, 1));
+}
+
 TEST(next_doesn_t_play_again_what_repeats) {
   // Under Pause, the clip is to play again, or the list only stays there.
   constexpr uint16_t kBroken = 0x7000;
