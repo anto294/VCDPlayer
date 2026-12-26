@@ -147,6 +147,11 @@ CdioHandle openDisc(const std::string& device, const std::atomic<bool>* cancelle
   }
 }
 
+bool isAudioCd(const CdIo_t* p) {
+  const track_t first = cdio_get_first_track_num(p);
+  return first != CDIO_INVALID_TRACK && cdio_get_track_format(p, first) == TRACK_FORMAT_AUDIO;
+}
+
 uint8_t toBcd(int64_t v) {
   const auto u = static_cast<unsigned>(v);
   return static_cast<uint8_t>(((u / 10U) << 4U) | (u % 10U));
@@ -204,10 +209,10 @@ class CdioSectorSource final : public SectorSource {
     const Sense sense = senseNow();
     DiscError::Code code = errorCode(sense);
     // A DVD, which isn't read like this. (On a CD, it's a scratch more or
-    // less: the last sectors of a track that was recorded by itself.)
-    if (sense.key == CDIO_MMC_SENSE_KEY_ILLEGAL_REQUEST && isNotACd(cdio_.get())) {
-      code = DiscError::Code::WrongKindOfDisc;
-    }
+    // less: the last sectors of a track that was recorded by itself.) Or an
+    // audio CD that starts with silence: see readDrive().
+    const bool dvd = sense.key == CDIO_MMC_SENSE_KEY_ILLEGAL_REQUEST && isNotACd(cdio_.get());
+    if (dvd || (sense.key == 0 && cdio_ && isAudioCd(cdio_.get()))) code = DiscError::Code::WrongKindOfDisc;
     char reason[32] = "";
     if (sense.key != 0) {
       std::snprintf(reason, sizeof(reason), " (sense %X/%02X/%02X)", sense.key, sense.asc, sense.ascq);
@@ -339,7 +344,7 @@ LoadedDisc loadDiscFromDrive(const std::string& device, const std::shared_ptr<co
     const track_t first = cdio_get_first_track_num(p.get());
     const track_t count = cdio_get_num_tracks(p.get());
     const lsn_t leadout = cdio_get_track_lsn(p.get(), CDIO_CDROM_LEADOUT_TRACK);
-    if (cdio_get_track_format(p.get(), first) == TRACK_FORMAT_AUDIO) {
+    if (isAudioCd(p.get())) {
       throw DiscError(DiscError::Code::NotVideoCd, "The disc in " + device + " is an audio CD.");
     }
     for (int t = first; t < first + count; t++) {
