@@ -185,3 +185,21 @@ TEST(stream_can_be_cancelled) {
   CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});
   CHECK_EQ(drive.reads, 3);
 }
+
+TEST(mpeg_time_behind_a_postgap_takes_few_reads) {
+  // Tracks end with 2 seconds or more of empty sectors: finding the last
+  // pack from the end must not take a drive one step back per sector.
+  test::Image image(400);
+  for (int s = 0; s < 400; s++) image.stamp(s, s);
+  const uint8_t pack[] = {0, 0, 1, 0xBA, 0x21, 0, 1, 0, 1, 0, 0, 0};  // MPEG-1, SCR 0
+  std::memcpy(image.form1Payload(100), pack, sizeof(pack));
+  test::FakeDrive drive(std::move(image));
+  vcd::CdxaReader reader = vcd::CdxaReader::open(drive.image());
+  const vcd::StreamRef stream{0, 400};
+  CHECK_EQ(vcd::scrNear(reader, stream, 399, true).value_or(-1), 0.0);
+  CHECK(drive.reads <= 20);
+  CHECK_EQ(vcd::scrNear(reader, stream, 90).value_or(-1), 0.0);
+  CHECK(!vcd::scrNear(reader, stream, 101).has_value());       // nothing after it
+  CHECK(!vcd::scrNear(reader, stream, 99, true).has_value());  // nor before
+  CHECK(!vcd::scrNear(reader, stream, 400).has_value());       // outside the stream
+}

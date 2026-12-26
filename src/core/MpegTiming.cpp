@@ -1,5 +1,6 @@
 #include "MpegTiming.h"
 
+#include <algorithm>
 #include <exception>
 #include <vector>
 
@@ -14,7 +15,8 @@ constexpr double kScrHz = 90000.0;
 // Stream sectors normally each start with a pack, but tracks end with
 // empty sectors (a postgap of 150 or more), which the backward scan from
 // the end has to get past. Beyond that, the time is just unknown.
-constexpr int kMaxSectorsScanned = 600;
+constexpr int64_t kMaxSectorsScanned = 600;
+constexpr int64_t kSectorsPerRead = 16;
 
 }  // namespace
 
@@ -43,14 +45,24 @@ std::optional<double> firstPackScr(const uint8_t* data, size_t size) {
 std::optional<double> scrNear(CdxaReader& reader, const StreamRef& stream, int64_t lba, bool backward) {
   const int64_t first = stream.lba;
   const int64_t last = stream.lba + stream.sectorCount - 1;
-  for (int n = 0; n < kMaxSectorsScanned; n++) {
-    const int64_t at = backward ? lba - n : lba + n;
-    if (at < first || at > last) break;
+  if (lba < first || lba > last) return std::nullopt;
+  // Blocks of sectors, each read in disc order even when scanning backward:
+  // stepping back one sector at a time costs a drive a turn of the disc for
+  // each, minutes in all for a disc of many tracks.
+  for (int64_t scanned = 0; scanned < kMaxSectorsScanned; scanned += kSectorsPerRead) {
+    const int64_t from = backward ? std::max(first, lba - scanned - kSectorsPerRead + 1) : lba + scanned;
+    const int64_t to = backward ? lba - scanned : std::min(last, from + kSectorsPerRead - 1);
+    if (from > to) break;
+    std::vector<uint8_t> payloads;
     try {
-      const std::vector<uint8_t> payload = reader.readForm2Range(at, 1);
-      if (const std::optional<double> scr = firstPackScr(payload.data(), payload.size())) return scr;
+      payloads = reader.readForm2Range(from, to - from + 1);
     } catch (const std::exception&) {
       return std::nullopt;
+    }
+    for (int64_t n = 0; n <= to - from; n++) {
+      const int64_t sector = backward ? to - from - n : n;
+      const std::optional<double> scr = firstPackScr(payloads.data() + sector * kForm2DataSize, kForm2DataSize);
+      if (scr) return scr;
     }
   }
   return std::nullopt;
