@@ -296,6 +296,16 @@ TEST(playlist_item_that_plays_nothing_is_a_pause) {
   CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{3000});
   e.host.fire(TimerId::Navigation);
   CHECK_EQ(e.host.lastTrack(), 2);
+
+  // Likewise a list without any.
+  PsdBuilder empty;
+  empty.playlist(0, {.items = {}, .wait = 10, .next = PsdBuilder::slot(1)});
+  empty.playlist(1, {.items = {4}});
+  Engine none(empty);
+  none.engine.start();
+  CHECK_EQ(none.host.timers[TimerId::Navigation].ms, int64_t{10000});
+  none.host.fire(TimerId::Navigation);
+  CHECK_EQ(none.host.lastTrack(), 4);
 }
 
 TEST(what_plays_stops_for_a_node_with_nothing_to_show) {
@@ -390,6 +400,24 @@ TEST(pause_holds_a_wait) {
   CHECK_EQ(e.host.lastTrack(), 2);
   e.engine.onRemoteButton(RemoteButton::Play);
   CHECK(!e.engine.isWaiting());
+}
+
+TEST(going_somewhere_under_pause_ends_it) {
+  // A paused video, then Next to a list that starts with a pause of its own,
+  // or Return to a menu with nothing to show: their waits must run.
+  PsdBuilder b;
+  b.playlist(0, {.items = {2}, .next = PsdBuilder::slot(1), .ret = PsdBuilder::slot(2)});
+  b.playlist(1, {.items = {0, 3}, .wait = 3});
+  b.selection(2, {.item = 99, .choices = {PsdBuilder::slot(0)}, .totime = 20, .timeout = PsdBuilder::slot(0)});
+  for (const RemoteButton key : {RemoteButton::Next, RemoteButton::Return}) {
+    Engine e(b);
+    e.engine.start();
+    e.engine.onRemoteButton(RemoteButton::Pause);
+    e.engine.onRemoteButton(key);
+    CHECK(e.engine.isWaiting());
+    e.host.fire(TimerId::Navigation);
+    CHECK_EQ(e.host.lastTrack(), key == RemoteButton::Next ? 3 : 2);
+  }
 }
 
 TEST(going_back_in_an_item_puts_off_what_follows_it) {

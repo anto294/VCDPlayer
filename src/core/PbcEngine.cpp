@@ -88,6 +88,7 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
+  paused_ = false;  // choosing where to go is as good as Play
   if (!byteOffset) {
     end();
     return;
@@ -146,6 +147,13 @@ void PbcEngine::playNextPlaylistItem() {
       waitAfterPlaylistItem();
       return;
     }
+  }
+
+  // A list with no items at all is a pause as well.
+  if (d.items.empty() && playlistIndex_ == 0 && totimeToMs(d.delayTime).value_or(0) > 0) {
+    leaveOnlyPicture();
+    waitAfterPlaylistItem();
+    return;
   }
 
   // Whole list played. With a wait of 255 it stays there until the user
