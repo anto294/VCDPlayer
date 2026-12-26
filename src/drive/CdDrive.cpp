@@ -103,10 +103,17 @@ Sense lastSense(const CdIo_t* p) {
 
 DiscError::Code errorCode(const Sense& sense) {
   if (sense.key != CDIO_MMC_SENSE_KEY_NOT_READY) return DiscError::Code::DriveUnreadable;
-  // "Medium not present", or else one of the several ways there are to say
-  // that it isn't ready: becoming so (04/01) for most, but also for no given
-  // reason (04/00), or because it has yet to be started.
-  return sense.asc == 0x3a ? DiscError::Code::NoDisc : DiscError::Code::DriveNotReady;
+  switch (sense.asc) {
+    case 0x3a:  // "medium not present"
+      return DiscError::Code::NoDisc;
+    case 0x30:  // "incompatible medium installed": it never will be
+      return DiscError::Code::DriveUnreadable;
+    default:
+      // One of the several ways there are to say that it isn't ready: becoming
+      // so (04/01) for most, but also for no given reason (04/00), or because
+      // it has yet to be started.
+      return DiscError::Code::DriveNotReady;
+  }
 }
 
 bool hasTableOfContents(const CdIo_t* p) {
@@ -124,13 +131,14 @@ CdioHandle openDisc(const std::string& device, const std::atomic<bool>* cancelle
     // Asked first, a drive answers at once. The table of contents would wait
     // inside of the system, up to 20 seconds on Linux, deaf to `cancelled`.
     mmc_test_unit_ready(p.get(), 0);
-    DiscError::Code why = errorCode(lastSense(p.get()));
-    if (why == DiscError::Code::DriveUnreadable) {  // it hasn't said that it isn't ready
-      if (isNotACd(p.get())) {
-        throw DiscError(DiscError::Code::NotVideoCd, "The disc in " + device + " isn't a CD (a DVD, perhaps).");
-      }
-      if (hasTableOfContents(p.get())) return p;
-      why = DiscError::Code::NoDisc;
+    const Sense sense = lastSense(p.get());
+    auto why = DiscError::Code::NoDisc;
+    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY) {
+      why = errorCode(sense);
+    } else if (isNotACd(p.get())) {
+      throw DiscError(DiscError::Code::NotVideoCd, "The disc in " + device + " isn't a CD (a DVD, perhaps).");
+    } else if (hasTableOfContents(p.get())) {
+      return p;
     }
     if (!patience.has(why) || (cancelled && *cancelled)) {
       throw DiscError(why, "No readable table of contents in " + device + ".");
