@@ -1502,7 +1502,10 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
 void MainWindow::dropEvent(QDropEvent* event) {
   for (const QUrl& url : event->mimeData()->urls()) {
     if (url.isLocalFile() && url.toLocalFile().endsWith(".cue", Qt::CaseInsensitive)) {
-      openDiscPath(url.toLocalFile());
+      // Not right here: a disc may open with a question, and the program
+      // that it was dragged from waits for the drop to be over.
+      QMetaObject::invokeMethod(
+          this, [this, path = url.toLocalFile()]() { openDiscPath(path); }, Qt::QueuedConnection);
       return;
     }
   }
