@@ -4,6 +4,7 @@
 #include <cctype>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 #include "DiscError.h"
 #include "FieldText.h"
@@ -28,7 +29,7 @@ std::string toUpperAscii(const std::string& s) {
 }  // namespace
 
 PvdInfo readPvd(CdxaReader& reader) {
-  const std::vector<uint8_t> sector = reader.readForm1Range(kPvdLba, 1);
+  std::vector<uint8_t> sector = reader.readForm1Range(kPvdLba, 1);
   if (sector[0] != 1 || std::string(reinterpret_cast<const char*>(sector.data() + 1), 5) != "CD001") {
     throw DiscError(DiscError::Code::NotVideoCd, "ISO9660 Primary Volume Descriptor not found (invalid data track).");
   }
@@ -38,6 +39,7 @@ PvdInfo readPvd(CdxaReader& reader) {
   const uint8_t* rootRecord = sector.data() + 156;
   info.root.lba = readU32LE(rootRecord + 2);
   info.root.length = readU32LE(rootRecord + 10);
+  info.sector = std::move(sector);
   return info;
 }
 

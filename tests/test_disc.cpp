@@ -311,3 +311,21 @@ TEST(disc_opens_without_its_chapters_and_menus) {
   drive.unreadable = {21};  // INFO.VCD: this one says it's a Video CD at all
   CHECK_DISC_ERROR(vcd::loadDisc(tracks, drive.image()), DiscError::Code::DriveUnreadable);
 }
+
+TEST(disc_is_still_there) {
+  test::FakeDrive drive(SyntheticVcd().wholeDisc());
+  const vcd::LoadedDisc disc = vcd::loadDisc(vcd::Disc{}, drive.image());
+  CHECK(vcd::isStillThere(disc));
+  drive.unreadable = {SyntheticVcd::kVideoIsoLba, SyntheticVcd::kVideoIsoLba + 1};  // scratched, but there
+  CHECK(vcd::isStillThere(disc));
+  drive.disc.form1Payload(16)[813] ^= 1;  // another one of the same name, made at another time
+  CHECK(!vcd::isStillThere(disc));
+  drive.ejected = true;
+  CHECK(!vcd::isStillThere(disc));
+
+  test::TempDir dir;
+  const vcd::LoadedDisc image = vcd::loadDisc(SyntheticVcd().saveSingle(dir));
+  CHECK(vcd::isStillThere(image));
+  std::filesystem::remove(vcd::pathFromUtf8(dir.file("disc.bin")));
+  CHECK(!vcd::isStillThere(image));
+}

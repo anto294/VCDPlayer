@@ -13,6 +13,7 @@ struct LoadedDisc {
   Disc disc;
   DiscImage image;  // where each ISO sector lives in the .bin file(s)
   std::string volumeId;
+  std::vector<uint8_t> volumeDescriptor;  // PvdInfo::sector
   VcdInfo info;
   EntriesFile entriesFile;
   std::vector<uint8_t> lot;                 // empty if PBC disabled or LOT.VCD absent or unreadable
@@ -34,5 +35,9 @@ LoadedDisc loadDisc(const std::string& cuePath);
 // that has no .cue (one in a drive: see src/drive/CdDrive.h). Every
 // sector `image` holds must be a raw 2352-byte one.
 LoadedDisc loadDisc(Disc disc, DiscImage image);
+
+// Whether `disc` can still be read, and is still the one in its drive. Reads
+// a single sector to tell, one that was read to open it.
+bool isStillThere(const LoadedDisc& disc);
 
 }  // namespace vcd

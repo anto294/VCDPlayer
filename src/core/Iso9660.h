@@ -18,6 +18,7 @@ struct PvdInfo {
   std::string systemId;
   std::string volumeId;
   DirRecord root;
+  std::vector<uint8_t> sector;  // all of it: with its dates and sizes it tells one disc from another
 };
 
 struct DirEntry {

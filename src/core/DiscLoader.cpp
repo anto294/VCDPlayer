@@ -92,6 +92,7 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   CdxaReader fsReader = CdxaReader::open(out.image);
   const PvdInfo pvd = readPvd(fsReader);
   out.volumeId = pvd.volumeId;
+  out.volumeDescriptor = pvd.sector;
 
   const std::optional<DirEntry> infoEntry = resolvePath(fsReader, pvd.root, "VCD/INFO.VCD");
   if (!infoEntry)
@@ -159,6 +160,15 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
 
   fsReader.close();
   return out;
+}
+
+bool isStillThere(const LoadedDisc& disc) {
+  try {
+    CdxaReader reader = CdxaReader::open(disc.image);
+    return readPvd(reader).sector == disc.volumeDescriptor;
+  } catch (const DiscError&) {
+    return false;
+  }
 }
 
 }  // namespace vcd

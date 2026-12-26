@@ -86,8 +86,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // isWaiting() may have changed.
   void waitingChanged();
   // The current item can't be read, and there's nothing else to go on to: a
-  // menu is left without its picture. After too many in a row playback is
-  // given up, and stopped.
+  // menu is left without its picture. Or no item can, one after the other,
+  // and playback has been stopped.
   void itemUnreadable();
 
  private:
@@ -141,8 +141,18 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
 
   // mpv's playlist entry for the item loaded last (see onMpvEndFile()).
   int64_t currentEntryId_ = -1;
-  // Items in a row that mpv failed to open or play (see onMpvEndFile()), and
-  // whether the disc has waited since the last one.
-  int failedItemsInARow_ = 0;
-  bool waitedSinceFailure_ = false;
+  // Items in a row that mpv failed to open or play, and whether a menu has
+  // been there to choose from in the meantime (see onMpvEndFile()).
+  // Something that plays, or the user doing something, starts over.
+  struct Failures {
+    int inARow = 0;
+    bool openMenu = false;
+    std::shared_ptr<bool> discCheck;  // checkDisc()'s answer, while it's awaited
+  };
+  Failures failures_;
+  // Gives up if the disc is no longer there. Answers later: a drive may take
+  // seconds to say so.
+  void checkDisc();
+  // Stops, saying that the disc can't be read.
+  void giveUp();
 };

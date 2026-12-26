@@ -24,7 +24,7 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
     t->timer->setSingleShot(true);
     connect(t->timer, &QTimer::timeout, this, [this, t]() {
       if (!t->cb) return;
-      waitedSinceFailure_ = true;
+      if (pbc_->isMenuWithWayOn()) failures_.openMenu = true;
       const std::function<void()> cb = std::move(t->cb);
       t->cb = nullptr;
       cb();
@@ -33,7 +33,7 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
 
   connect(player_, &MpvPlayer::propertyChanged, this, &DiscSession::onMpvPropertyChanged);
   connect(player_, &MpvPlayer::endFile, this, &DiscSession::onMpvEndFile);
-  connect(player_, &MpvPlayer::fileLoaded, this, [this]() { failedItemsInARow_ = 0; });
+  connect(player_, &MpvPlayer::fileLoaded, this, [this]() { failures_ = {}; });
 }
 
 DiscSession::~DiscSession() {
@@ -169,7 +169,7 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
   if (pbc_) stop();
   currentEntryId_ = -1;
   pbc_.reset();
-  failedItemsInARow_ = 0;
+  failures_ = {};
   disc_ = std::move(loaded);
   source_ = source;
   fromDrive_ = fromDrive;
@@ -186,7 +186,7 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
 }
 
 void DiscSession::start() {
-  failedItemsInARow_ = 0;
+  failures_ = {};
   if (pbc_) pbc_->start();
 }
 
@@ -197,12 +197,12 @@ bool DiscSession::isIdle() const {
 }
 
 void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
-  failedItemsInARow_ = 0;
+  failures_ = {};
   if (pbc_) pbc_->onRemoteButton(btn, number);
 }
 
 void DiscSession::jumpToChapter(int index) {
-  failedItemsInARow_ = 0;
+  failures_ = {};
   if (pbc_) pbc_->jumpToEntry(index);
 }
 
@@ -211,7 +211,7 @@ std::optional<vcd::PbcEngine::ResumePoint> DiscSession::resumePoint() const {
 }
 
 bool DiscSession::resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds) {
-  failedItemsInARow_ = 0;
+  failures_ = {};
   return pbc_ && pbc_->resume(point, startSeconds);
 }
 
@@ -289,25 +289,53 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // An item mpv can't open or demux (unreadable stream, the .bin's drive
   // gone) ends with an error and never sets eof-reached: move on past it,
   // as a hardware player skips an unreadable item, instead of leaving PBC
-  // stuck on a black screen. If the items keep failing (a whole menu loop
-  // of them, or every item once the image is unreachable), give up rather
-  // than spin through them for ever, and stop, so that Play starts the disc
-  // over. The count only covers these automatic skips: anything the user
-  // does starts it over (start(), remote keys, chapters, resume).
-  constexpr int kMaxFailedItemsInARow = 16;
+  // stuck on a black screen.
   if (reason != MPV_END_FILE_REASON_ERROR || !pbc_) return;
   // mpv's events reach us queued: by now the engine may have loaded the
   // next item already (a timeout or a key press), and an earlier item's
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
-  // Not in a menu, though, which is there to choose from with or without its
-  // picture: left alone, some go round for ever, a wait each time.
-  const bool openMenu = std::exchange(waitedSinceFailure_, false) && pbc_->isMenuWithWayOn();
-  if (++failedItemsInARow_ > kMaxFailedItemsInARow && !openMenu) {
-    pbc_->onRemoteButton(vcd::RemoteButton::Stop);
-    emit itemUnreadable();
-    return;
+  constexpr int kMaxFailedItemsInARow = 16;
+  if (++failures_.inARow > kMaxFailedItemsInARow) {
+    // Nothing but failures, going round and round: enough of that. Unless
+    // there's a menu in it, which can do without its picture: it's there to
+    // choose from until it times out, if only the disc is still there.
+    if (!failures_.openMenu) {
+      giveUp();
+      return;
+    }
+    failures_.inARow = 0;
+    failures_.openMenu = false;
+    checkDisc();
   }
   pbc_->onEof(vcd::PbcEngine::ItemEnd::Unplayable);
   if (playlistEntryId == currentEntryId_ && pbc_->hasItem()) emit itemUnreadable();
+}
+
+void DiscSession::checkDisc() {
+  if (failures_.discCheck || !disc_) return;
+  const auto there = std::make_shared<bool>(true);
+  failures_.discCheck = there;
+  runInBackground(
+      [there, disc = *disc_]() {
+        *there = vcd::isStillThere(disc);
+        // A drive may fail to read once, when it has just spun up or been
+        // stuck on a scratch.
+        for (int retries = 2; retries > 0 && !*there; retries--) {
+          QThread::sleep(1);
+          *there = vcd::isStillThere(disc);
+        }
+      },
+      [this, there]() {
+        if (failures_.discCheck != there) return;  // things have moved on
+        failures_.discCheck.reset();
+        if (!*there) giveUp();
+      });
+}
+
+void DiscSession::giveUp() {
+  // As if Stop had been pressed, so that Play starts the disc over.
+  failures_ = {};
+  pbc_->onRemoteButton(vcd::RemoteButton::Stop);
+  emit itemUnreadable();
 }
