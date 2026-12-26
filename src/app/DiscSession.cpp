@@ -62,6 +62,7 @@ QString DiscSession::describe(vcd::DiscError::Code code) {
     case Code::CorruptImage:
       return tr("The disc image is damaged or incomplete.");
     case Code::NoDisc:
+    case Code::DriveNotReady:
       return tr("There's no disc in the drive, or it isn't ready yet.");
     case Code::DriveUnreadable:
       return tr("The drive can't be opened, or can't read the disc in it.");

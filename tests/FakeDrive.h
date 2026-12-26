@@ -1,7 +1,8 @@
 #pragma once
 
 // A disc in a drive, held in memory and read through DiscImage::openDevice
-// the way a real one is. Sectors can be made unreadable, the disc ejected.
+// the way a real one is. Sectors can be made unreadable, the disc ejected,
+// the drive take its time to get ready.
 
 #include <cstring>
 #include <functional>
@@ -23,6 +24,7 @@ struct FakeDrive {
   Image disc;
   std::set<int64_t> unreadable;
   bool ejected = false;
+  int notReady = 0;              // how many reads it refuses, getting ready, before the next one is served
   std::function<void()> onRead;  // called for every read, before it's served
 
   // What it was asked for.
@@ -52,15 +54,22 @@ struct FakeDrive {
       drive_->largestRead = std::max(drive_->largestRead, count);
       const auto bad = drive_->unreadable.lower_bound(lba);
       const bool scratched = bad != drive_->unreadable.end() && *bad < lba + count;
-      if (drive_->ejected || scratched || lba < 0 || lba + count > drive_->disc.sectors()) {
-        drive_->failedReads++;
-        throw vcd::DiscError(vcd::DiscError::Code::DriveUnreadable, "read error");
+      if (drive_->ejected) fail(vcd::DiscError::Code::NoDisc);
+      if (drive_->notReady > 0) {
+        drive_->notReady--;
+        fail(vcd::DiscError::Code::DriveNotReady);
       }
+      if (scratched || lba < 0 || lba + count > drive_->disc.sectors()) fail(vcd::DiscError::Code::DriveUnreadable);
       drive_->sectorsRead += count;
       std::memcpy(out, drive_->disc.sector(static_cast<int>(lba)), static_cast<size_t>(count) * vcd::kSectorSize);
     }
 
    private:
+    [[noreturn]] void fail(vcd::DiscError::Code why) {
+      drive_->failedReads++;
+      throw vcd::DiscError(why, "read error");
+    }
+
     FakeDrive* drive_;
   };
 };

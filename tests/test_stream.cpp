@@ -129,18 +129,48 @@ TEST(stream_gets_past_long_damage_with_few_tries) {
   for (int s = 400 + 32; s < 1000; s++) CHECK(sectorIsGood(data, s));  // at most 32 good ones passed over
 }
 
-TEST(stream_ends_when_the_disc_is_gone) {
-  test::FakeDrive drive(patternDisc(kFirst + 3000));
-  vcd::DiscStream stream(drive.image(), kFirst, 3000);
-  std::vector<char> buf(65536);
-  for (int i = 0; i < 10; i++) CHECK(stream.read(buf.data(), buf.size()) > 0);
-  drive.ejected = true;
-  int64_t last = 0;
-  const std::string rest = readAll(stream, buf.size(), &last);
-  CHECK_EQ(last, int64_t{-1});
-  CHECK(rest.size() < size_t{1000} * kPayload);
-  CHECK(drive.failedReads <= 40);
-  CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});  // and stays that way
+TEST(stream_ends_when_nothing_more_can_be_read) {
+  // Not every drive says there's no disc in it any more.
+  for (const bool says : {true, false}) {
+    test::FakeDrive drive(patternDisc(kFirst + 3000));
+    vcd::DiscStream stream(drive.image(), kFirst, 3000);
+    std::vector<char> buf(65536);
+    for (int i = 0; i < 10; i++) CHECK(stream.read(buf.data(), buf.size()) > 0);
+    if (says) {
+      drive.ejected = true;
+    } else {
+      for (int s = 0; s < 3000; s++) drive.unreadable.insert(kFirst + s);
+    }
+    int64_t last = 0;
+    const std::string rest = readAll(stream, buf.size(), &last);
+    CHECK_EQ(last, int64_t{-1});
+    CHECK(rest.size() < size_t{1000} * kPayload);
+    CHECK(drive.failedReads <= (says ? 1 : 40));
+    CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});  // and stays that way
+  }
+}
+
+TEST(stream_waits_for_a_drive_to_get_ready) {
+  // As it has to after the computer was suspended: nothing is lost.
+  test::FakeDrive drive(patternDisc(kFirst + 100));
+  vcd::DiscStream stream(drive.image(), kFirst, 100);
+  std::vector<char> buf(20 * kPayload);
+  CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{16 * kPayload});
+  drive.notReady = 2;
+  const std::string rest = readAll(stream, buf.size());
+  CHECK_EQ(rest.size(), static_cast<size_t>(84 * kPayload));
+  for (size_t i = 0; i < rest.size(); i++) CHECK(rest[i] == expectedByte(16 * kPayload + static_cast<int64_t>(i)));
+  CHECK_EQ(drive.failedReads, 2);
+
+  // Stop, or going on to something else, doesn't wait for it.
+  CHECK(stream.seek(0));
+  drive.notReady = 1000;
+  const int before = drive.reads;
+  drive.onRead = [&]() {
+    if (drive.reads == before + 2) stream.cancel();
+  };
+  CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});
+  CHECK_EQ(drive.reads, before + 2);
 }
 
 TEST(stream_reads_again_after_seeking_out_of_damage) {

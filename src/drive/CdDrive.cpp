@@ -1,11 +1,14 @@
 #include "CdDrive.h"
 
 #include <cdio/cdio.h>
+#include <cdio/memory.h>
 #include <cdio/mmc.h>
 #include <cdio/mmc_ll_cmds.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <mutex>
@@ -112,14 +115,35 @@ class CdioSectorSource final : public SectorSource {
       const int64_t n = std::min(kSectorsPerCommand, count - done);
       uint8_t* const at = out + done * kSectorSize;
       if (!(isImage_ ? readImage(lba + done, n, at) : readDrive(lba + done, n, at))) {
-        throw DiscError(DiscError::Code::DriveUnreadable,
-                        "Read error at sector " + std::to_string(lba + done) + " of " + source_ + ".");
+        failRead(lba + done);
       }
       done += n;
     }
   }
 
  private:
+  [[noreturn]] void failRead(int64_t lba) const {
+    DiscError::Code code = DiscError::Code::DriveUnreadable;
+    std::string detail = "Read error at sector " + std::to_string(lba) + " of " + source_;
+#ifndef __APPLE__
+    // Why, by the drive's own account.
+    cdio_mmc_request_sense_t* sense = nullptr;
+    const int size = mmc_last_cmd_sense(cdio_.get(), &sense);
+    if (sense && size > static_cast<int>(offsetof(cdio_mmc_request_sense_t, ascq))) {
+      const unsigned key = sense->sense_key;
+      if (key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x3a) code = DiscError::Code::NoDisc;
+      if (key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x04 && sense->ascq == 0x01) {
+        code = DiscError::Code::DriveNotReady;
+      }
+      char text[32];
+      std::snprintf(text, sizeof(text), " (sense %X/%02X/%02X)", key, unsigned{sense->asc}, unsigned{sense->ascq});
+      detail += text;
+    }
+    cdio_free(sense);
+#endif
+    throw DiscError(code, detail + ".");
+  }
+
   // One command for `n` whole sectors: sync, header, subheader, payload and
   // EDC. libcdio's cdio_read_mode2_sectors() isn't an option: it returns
   // them laid out differently on each platform (on Windows without the

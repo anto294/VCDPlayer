@@ -1,8 +1,11 @@
 #include "DiscStream.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
-#include <exception>
+#include <thread>
+
+#include "DiscError.h"
 
 namespace vcd {
 
@@ -17,9 +20,16 @@ constexpr int64_t kDriveSectorsPerRead = 16;
 // damage goes on, the more sectors are passed over before the next try, up
 // to kMaxSkip (under half a second of video)...
 constexpr int64_t kMaxSkip = 32;
-// ...and past this much of it (10 seconds) the stream ends: the disc was
-// ejected, or there's nothing left to play here.
+// ...and past this much of it (10 seconds) the stream ends: there's nothing
+// left to play here.
 constexpr int64_t kMaxDamage = 750;
+
+bool isScratch(const DiscError& e) { return e.code() == DiscError::Code::DriveUnreadable; }
+
+// How long a drive may take to get ready, which it does all over again after
+// the computer was suspended. Until then it refuses every command at once.
+constexpr std::chrono::seconds kMaxGettingReady{20};
+constexpr std::chrono::milliseconds kReadyPoll{250};
 
 }  // namespace
 
@@ -60,13 +70,27 @@ int64_t DiscStream::read(char* buf, uint64_t size) {
   return n;
 }
 
+std::vector<uint8_t> DiscStream::readWhenReady(int64_t lba, int64_t count) {
+  const auto deadline = std::chrono::steady_clock::now() + kMaxGettingReady;
+  while (true) {
+    try {
+      return reader_.readForm2Range(lba, count);
+    } catch (const DiscError& e) {
+      if (e.code() != DiscError::Code::DriveNotReady || cancelled_ || std::chrono::steady_clock::now() > deadline) {
+        throw;
+      }
+    }
+    std::this_thread::sleep_for(kReadyPoll);
+  }
+}
+
 bool DiscStream::readSectors(int64_t first, int64_t count, std::vector<uint8_t>* out) {
   if (damageStart_ < 0) {
     try {
-      *out = reader_.readForm2Range(lba_ + first, count);
+      *out = readWhenReady(lba_ + first, count);
       return true;
-    } catch (const std::exception&) {
-      if (!fromDrive_) return false;
+    } catch (const DiscError& e) {
+      if (!isScratch(e)) return false;
     }
   }
 
@@ -76,11 +100,12 @@ bool DiscStream::readSectors(int64_t first, int64_t count, std::vector<uint8_t>*
     if (i < nextTry_) continue;
     if (cancelled_) return false;
     try {
-      const std::vector<uint8_t> payload = reader_.readForm2Range(lba_ + i, 1);
+      const std::vector<uint8_t> payload = readWhenReady(lba_ + i, 1);
       std::memcpy(out->data() + (i - first) * kForm2DataSize, payload.data(), kForm2DataSize);
       damageStart_ = -1;
       skip_ = 0;
-    } catch (const std::exception&) {
+    } catch (const DiscError& e) {
+      if (!isScratch(e)) return false;
       if (damageStart_ < 0) damageStart_ = i;
       if (i - damageStart_ >= kMaxDamage) return false;
       nextTry_ = i + 1 + skip_;

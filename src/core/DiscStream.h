@@ -16,7 +16,8 @@ namespace vcd {
 // come out as zeros, which an MPEG decoder skips up to the next start code,
 // so a scratch costs a glitch, as on a hardware player, not the rest of the
 // item. An image file has no such thing: a read that fails there means the
-// file is truncated or gone, and ends the stream.
+// file is truncated or gone, and ends the stream. So does a drive with no
+// disc in it any more, while one that's getting ready is waited for.
 class DiscStream {
  public:
   // Opens the image's files, or its drive, for this stream alone. Throws
@@ -45,6 +46,8 @@ class DiscStream {
   // The payloads of `count` sectors from the stream's sector `first` on.
   // False if they can't be read, or the stream was cancelled.
   bool readSectors(int64_t first, int64_t count, std::vector<uint8_t>* out);
+  // CdxaReader::readForm2Range(), once the drive is ready.
+  std::vector<uint8_t> readWhenReady(int64_t lba, int64_t count);
 
   CdxaReader reader_;
   int64_t lba_;
