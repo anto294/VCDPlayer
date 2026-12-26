@@ -490,8 +490,9 @@ void MainWindow::applyMenuBarColors() {
 }
 
 void MainWindow::changeEvent(QEvent* event) {
-  // Follow a system theme switch (light <-> dark) at runtime.
-  if (event->type() == QEvent::ApplicationPaletteChange) applyMenuBarColors();
+  // Follow a system theme switch (light <-> dark) at runtime. (Of the two
+  // events for it, ApplicationPaletteChange never gets here.)
+  if (event->type() == QEvent::PaletteChange) applyMenuBarColors();
   // Into full screen or out of it, by toggleFullscreen() or the window
   // manager's own ways (a shortcut, the green button on a Mac). While the
   // window is being built, it can be the last one's saved state.
