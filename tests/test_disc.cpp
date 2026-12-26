@@ -1,6 +1,7 @@
 // .cue parsing, image layout and full disc loading.
 
 #include <cstring>
+#include <future>
 
 #include "Cdxa.h"
 #include "Cue.h"
@@ -243,6 +244,30 @@ TEST(loads_a_disc_through_a_sector_source) {
 
   // Nothing is read past what the drive reported as the disc's end.
   CHECK_DISC_ERROR(reader.readForm2Range(drive.disc.sectors() - 1, 2), DiscError::Code::CorruptImage);
+}
+
+TEST(disc_opens_once_the_drive_is_ready) {
+  // All at once, since the pauses are real.
+  std::vector<std::future<void>> all;
+  for (const int when : {1, 3, 5, 7, 9}) {
+    // It refuses a read in the middle of it all, twice: nothing is missing.
+    all.push_back(std::async(std::launch::async, [when]() {
+      test::FakeDrive drive(SyntheticVcd().wholeDisc());
+      drive.onRead = [&]() {
+        if (drive.reads == when) drive.notReady = 2;
+      };
+      const vcd::LoadedDisc disc = vcd::loadDisc(vcd::Disc{}, drive.image());
+      CHECK_EQ(drive.failedReads, 2);
+      checkSyntheticDisc(disc);
+    }));
+    // Taken out meanwhile, it isn't a disc with a few things missing.
+    all.push_back(std::async(std::launch::async, [when]() {
+      test::FakeDrive drive(SyntheticVcd().wholeDisc());
+      drive.onRead = [&]() { drive.ejected = drive.reads >= when; };
+      CHECK_DISC_ERROR(vcd::loadDisc(vcd::Disc{}, drive.image()), DiscError::Code::NoDisc);
+    }));
+  }
+  for (std::future<void>& one : all) one.get();
 }
 
 TEST(tracks_with_nothing_in_them_are_left_out) {

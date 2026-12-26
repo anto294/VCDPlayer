@@ -8,7 +8,8 @@ add_executable(vcdcore_tests
     test_pbc.cpp
     test_stream.cpp
 )
-target_link_libraries(vcdcore_tests PRIVATE vcdcore)
+find_package(Threads REQUIRED)
+target_link_libraries(vcdcore_tests PRIVATE vcdcore Threads::Threads)
 if(TARGET vcddrive)
     target_sources(vcdcore_tests PRIVATE test_drive.cpp)
     target_link_libraries(vcdcore_tests PRIVATE vcddrive)

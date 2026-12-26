@@ -1,19 +1,64 @@
 #include "DiscLoader.h"
 
 #include <algorithm>
+#include <memory>
 #include <regex>
 #include <set>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 #include "Cdxa.h"
 #include "DiscError.h"
+#include "DrivePatience.h"
 #include "Iso9660.h"
 #include "MpegTiming.h"
 
 namespace vcd {
 
 namespace {
+
+// The disc's sectors while it's being opened, from a drive that may still be
+// getting ready: the disc was only just put in, or a scratch had the drive
+// reset. It's waited for, like DiscStream does for what plays; otherwise
+// whatever is read just then would count as damaged.
+class PatientSource final : public SectorSource {
+ public:
+  explicit PatientSource(std::unique_ptr<SectorSource> drive) : drive_(std::move(drive)) {}
+
+  void read(int64_t lba, int64_t count, uint8_t* out) override {
+    patience_.begin();
+    while (true) {
+      try {
+        drive_->read(lba, count, out);
+        patience_.reset();
+        return;
+      } catch (const DiscError& e) {
+        if (!patience_.has(e.code())) throw;
+      }
+      std::this_thread::sleep_for(DrivePatience::kPause);
+    }
+  }
+
+ private:
+  std::unique_ptr<SectorSource> drive_;
+  DrivePatience patience_;
+};
+
+CdxaReader openPatiently(DiscImage image) {
+  if (image.openDevice) {
+    image.openDevice = [open = image.openDevice]() -> std::unique_ptr<SectorSource> {
+      return std::make_unique<PatientSource>(open());
+    };
+  }
+  return CdxaReader::open(image);
+}
+
+// Parts of the disc that it can be played without are left out if they're
+// damaged. That's not to say if there's no reading it at all.
+void rethrowRefusal(const DiscError& e) {
+  if (e.code() == DiscError::Code::NoDisc || e.code() == DiscError::Code::DriveNotReady) throw e;
+}
 
 std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry) {
   // Only used for the small VCD/*.VCD metadata files (LOT.VCD is 64 KB,
@@ -34,7 +79,8 @@ std::vector<uint8_t> readOptionalFile(CdxaReader& reader, const DirRecord& root,
   try {
     const std::optional<DirEntry> entry = resolvePath(reader, root, path);
     return entry ? readWholeFile(reader, *entry) : std::vector<uint8_t>{};
-  } catch (const DiscError&) {
+  } catch (const DiscError& e) {
+    rethrowRefusal(e);
     return {};
   }
 }
@@ -44,7 +90,8 @@ std::optional<EntriesFile> readEntries(CdxaReader& reader, const DirRecord& root
   try {
     const std::optional<DirEntry> entry = resolvePath(reader, root, "VCD/ENTRIES.VCD");
     return entry ? parseEntriesVcd(readWholeFile(reader, *entry)) : EntriesFile{};
-  } catch (const DiscError&) {
+  } catch (const DiscError& e) {
+    rethrowRefusal(e);
     return std::nullopt;
   }
 }
@@ -54,7 +101,8 @@ std::vector<DirEntry> listSegments(CdxaReader& reader, const DirRecord& root) {
   try {
     const std::optional<DirEntry> dir = resolvePath(reader, root, "SEGMENT");
     return dir ? listDirectory(reader, dir->lba, dir->length) : std::vector<DirEntry>{};
-  } catch (const DiscError&) {
+  } catch (const DiscError& e) {
+    rethrowRefusal(e);
     return {};
   }
 }
@@ -89,7 +137,7 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   out.disc = std::move(disc);
   out.image = std::move(image);
 
-  CdxaReader fsReader = CdxaReader::open(out.image);
+  CdxaReader fsReader = openPatiently(out.image);
   const PvdInfo pvd = readPvd(fsReader);
   out.volumeId = pvd.volumeId;
   out.volumeDescriptor = pvd.sector;
