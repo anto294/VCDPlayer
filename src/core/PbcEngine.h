@@ -148,9 +148,16 @@ class PbcEngine {
     State state = State::Running;
   };
 
+  // The list at an offset of PSD.VCD; nothing if there's none, i.e. the file
+  // is damaged there.
+  std::optional<PsdDescriptor> listAt(int64_t byteOffset) const;
   void goTo(std::optional<int64_t> byteOffset);
-  // The same because the user said so, which is as good as Play.
+  // The same because the user said so, which is as good as Play. Nothing
+  // happens if there's no such list.
   void goToChosen(int64_t byteOffset);
+  // Where the menus break off, the disc needn't: plays the videos after the
+  // last one played, as on a disc without menus.
+  void goOnWithoutMenus();
   // Returns false if the item can't be played (none, unknown, unresolved).
   bool playItemRef(const ItemRef& ref);
   // Playlist node: play its next item, or once all are done go to nextOfs.
@@ -208,6 +215,7 @@ class PbcEngine {
   std::optional<Wait> wait_;         // see isWaiting()
   std::optional<int> plainTrack_;
   bool goingBack_ = false;      // plainTrack_ comes from Previous
+  int lastTrack_ = 0;           // the last one played since the start, with menus or without (0 = none)
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)

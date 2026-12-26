@@ -65,6 +65,7 @@ void PbcEngine::start() {
   stopped_ = false;
   paused_ = false;
   immediateJumps_ = 0;
+  lastTrack_ = 0;
   currentDescriptor_.reset();
   plainTrack_.reset();
   if (pbcAvailable()) {
@@ -97,35 +98,44 @@ void PbcEngine::playPlainTrack(int trackNumber, bool goingBack) {
   notify();
 }
 
+std::optional<PsdDescriptor> PbcEngine::listAt(int64_t byteOffset) const {
+  try {
+    PsdDescriptor d = readPsdDescriptor(psd_, byteOffset, info_.offsetMultiplier);
+    if (d.type != PsdType::Unknown) return d;
+    return std::nullopt;
+  } catch (const std::exception&) {
+    // Past the end of PSD.VCD, or cut short by it. That's no reason for an
+    // exception in the UI and timer callbacks that all this runs in.
+    return std::nullopt;
+  }
+}
+
+void PbcEngine::goOnWithoutMenus() {
+  currentDescriptor_.reset();
+  currentOffset_ = -1;
+  if (const std::optional<int> next = neighborTrack(lastTrack_, true)) {
+    playPlainTrack(*next);
+  } else {
+    end();
+  }
+}
+
 void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   listOver_ = false;
   cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
-  if (!byteOffset) {
-    end();
+  const std::optional<PsdDescriptor> list = byteOffset ? listAt(*byteOffset) : std::nullopt;
+  if (!list) {
+    goOnWithoutMenus();
     return;
   }
   plainTrack_.reset();
-  PsdDescriptor d;
-  try {
-    d = readPsdDescriptor(psd_, *byteOffset, info_.offsetMultiplier);
-  } catch (const std::exception&) {
-    // A corrupt PSD.VCD (offset past its end, truncated descriptor) can't
-    // be navigated any further. goTo() runs from UI/timer callbacks, where
-    // an exception would escape into the Qt event loop, so the disc just
-    // ends here like it would on a real player with an unreadable menu.
-    end();
-    return;
-  }
+  const PsdDescriptor& d = *list;
   currentDescriptor_ = d;
   currentOffset_ = *byteOffset;
 
   if (d.type == PsdType::End) {
-    end();
-    return;
-  }
-  if (d.type != PsdType::Playlist && d.type != PsdType::Selection) {
     end();
     return;
   }
@@ -151,6 +161,7 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
 }
 
 void PbcEngine::goToChosen(int64_t byteOffset) {
+  if (!listAt(byteOffset)) return;
   paused_ = false;
   goTo(byteOffset);
 }
@@ -492,6 +503,9 @@ void PbcEngine::end() {
 void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   immediateJumps_ = 0;  // something plays: any chain of empty nodes is over
   loaded_ = stream;
+  for (const auto& [number, track] : trackStreams_) {
+    if (stream.lba >= track.lba && stream.lba < track.lba + track.sectorCount) lastTrack_ = number;
+  }
   listOver_ = false;
   itemOver_ = false;
   goingBack_ = false;
@@ -572,12 +586,9 @@ bool PbcEngine::resume(const ResumePoint& p, double startSeconds) {
   if (p.plainTrack > 0) {
     if (!trackStreams_.count(p.plainTrack)) return false;
   } else {
-    if (!pbcAvailable() || p.psdOffset < 0) return false;
-    try {
-      d = readPsdDescriptor(psd_, p.psdOffset, info_.offsetMultiplier);
-    } catch (const std::exception&) {
-      return false;
-    }
+    if (!pbcAvailable()) return false;
+    d = listAt(p.psdOffset);
+    if (!d) return false;
     if (d->type == PsdType::Playlist) {
       if (p.playlistIndex < 0 || p.playlistIndex >= static_cast<int>(d->items.size())) return false;
     } else if (d->type != PsdType::Selection) {

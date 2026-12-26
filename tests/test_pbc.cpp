@@ -856,12 +856,72 @@ TEST(reaching_the_end_list_stops_what_is_playing) {
   CHECK(e.engine.state().kind == Kind::Playing);
 }
 
-TEST(corrupt_psd_offset_ends_disc_without_throwing) {
+TEST(videos_go_on_where_the_menus_break_off) {
+  // An offset far past the end of the PSD, and one into nonsense.
+  for (const uint16_t broken : {uint16_t{0x7000}, PsdBuilder::slot(3)}) {
+    PsdBuilder b;
+    b.playlist(0, {.items = {5}, .next = broken});
+    b.selection(1, {.item = 39, .totime = 0, .timeout = broken});
+    b.playlist(2, {.items = {1000}, .next = broken});
+    b.end(3);
+    b.psd[3 * 64] = 0x77;
+    {
+      // From the start: all of them.
+      Engine e(b, PsdBuilder::lot(broken));
+      e.engine.start();
+      CHECK_EQ(e.host.lastTrack(), 2);
+      CHECK(e.engine.state().kind == Kind::Playing);
+      e.engine.onEof();
+      CHECK_EQ(e.host.lastTrack(), 3);
+    }
+    {
+      // After the intro: those that follow it. Return tries the menus again.
+      Engine e(b);
+      e.engine.start();
+      e.engine.onEof();
+      CHECK((e.host.loadedTracks == std::vector<int>{5, 6}));
+      CHECK_EQ(e.engine.resumePoint().value_or(PbcEngine::ResumePoint{}).plainTrack, 6);
+      e.engine.onRemoteButton(RemoteButton::Return);
+      CHECK_EQ(e.host.lastTrack(), 5);
+    }
+    {
+      // The last but one: then it's over, once the last has played.
+      Engine e(b, PsdBuilder::lot(PsdBuilder::slot(1)));
+      for (int i = 0; i < 2; i++) {
+        e.engine.start();
+        CHECK_EQ(e.host.lastTrack(), 39);
+        e.engine.onEof();
+        CHECK_EQ(e.host.lastTrack(), 40);
+        e.engine.onEof();
+        CHECK(e.engine.state().kind == Kind::End);
+      }
+    }
+    {
+      // Nothing that has played was a video.
+      Engine e(b, PsdBuilder::lot(PsdBuilder::slot(2)));
+      e.engine.start();
+      CHECK_EQ(e.host.lastTrack(), 2);
+    }
+  }
+}
+
+TEST(what_is_chosen_has_to_be_there) {
   PsdBuilder b;
-  b.selection(0, {.item = 2});
-  Engine e(b, PsdBuilder::lot(/*list1=*/0x7000));  // points far past the PSD
+  constexpr uint16_t kBroken = 0x7000;
+  b.selection(0,
+              {.item = 5, .choices = {kBroken, PsdBuilder::slot(1)}, .next = kBroken, .prev = kBroken, .ret = kBroken});
+  b.playlist(1, {.items = {6}});
+  Engine e(b);
   e.engine.start();
-  CHECK(e.engine.state().kind == Kind::End);
+  for (const RemoteButton btn : {RemoteButton::Next, RemoteButton::Prev, RemoteButton::Return}) {
+    e.engine.onRemoteButton(btn);
+  }
+  e.engine.onRemoteButton(RemoteButton::Number, 1);
+  CHECK_EQ(e.host.loadedTracks.size(), size_t{1});
+  CHECK_EQ(e.host.stops, 0);
+  CHECK(e.engine.state().kind == Kind::Menu);
+  e.engine.onRemoteButton(RemoteButton::Number, 2);
+  CHECK_EQ(e.host.lastTrack(), 6);
 }
 
 TEST(zero_wait_cycle_without_playable_items_ends_the_disc) {
