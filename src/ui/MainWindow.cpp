@@ -816,8 +816,11 @@ void MainWindow::showContextMenuAt(const QPoint& globalPos) { buildContextMenu()
 void MainWindow::contextMenuEvent(QContextMenuEvent* event) { showContextMenuAt(event->globalPos()); }
 
 void MainWindow::openDiscDialog() {
+  // Both ways: GTK's file dialog, for one, tells upper from lower case, and
+  // the files of older rips are often all in capitals.
   const QString path =
-      QFileDialog::getOpenFileName(this, tr("Open VCD disc (.cue)"), QString(), tr("CUE files (*.cue)"));
+      QFileDialog::getOpenFileName(this, tr("Open VCD disc (.cue)"), QString(),
+                                   tr("CUE files (*.cue *.CUE)") + QStringLiteral(";;") + tr("All files (*)"));
   if (!path.isEmpty()) openDiscPath(path);
 }
 
