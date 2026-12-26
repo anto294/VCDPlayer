@@ -202,11 +202,17 @@ class CdioSectorSource final : public SectorSource {
 
   [[noreturn]] void failRead(int64_t lba) const {
     const Sense sense = senseNow();
+    DiscError::Code code = errorCode(sense);
+    // A DVD, which isn't read like this. (On a CD, it's a scratch more or
+    // less: the last sectors of a track that was recorded by itself.)
+    if (sense.key == CDIO_MMC_SENSE_KEY_ILLEGAL_REQUEST && isNotACd(cdio_.get())) {
+      code = DiscError::Code::WrongKindOfDisc;
+    }
     char reason[32] = "";
     if (sense.key != 0) {
       std::snprintf(reason, sizeof(reason), " (sense %X/%02X/%02X)", sense.key, sense.asc, sense.ascq);
     }
-    throw DiscError(errorCode(sense), "Read error at sector " + std::to_string(lba) + " of " + source_ + reason + ".");
+    throw DiscError(code, "Read error at sector " + std::to_string(lba) + " of " + source_ + reason + ".");
   }
 
   // One command for `n` whole sectors: sync, header, subheader, payload and

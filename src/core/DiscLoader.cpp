@@ -57,7 +57,8 @@ CdxaReader openPatiently(DiscImage image) {
 // Parts of the disc that it can be played without are left out where they're
 // damaged. That's not to say if there's no reading it at all.
 void rethrowRefusal(const DiscError& e) {
-  if (e.code() == DiscError::Code::NoDisc || e.code() == DiscError::Code::DriveNotReady) throw e;
+  using Code = DiscError::Code;
+  if (e.code() == Code::NoDisc || e.code() == Code::DriveNotReady || e.code() == Code::WrongKindOfDisc) throw e;
 }
 
 std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry, std::optional<uint8_t> fill = {}) {
