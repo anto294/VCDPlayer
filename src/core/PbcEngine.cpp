@@ -494,20 +494,29 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
   }
 }
 
+bool PbcEngine::isSomethingElse(const PsdItem& item) const {
+  const std::optional<StreamRef> stream = streamOf(item.ref);
+  return stream && stream->lba != playing_.streamLba;
+}
+
 void PbcEngine::nextWithoutList() {
   if (!currentDescriptor_) return;
   const PsdDescriptor& d = *currentDescriptor_;
+  const auto isElse = [this](const PsdItem& item) { return isSomethingElse(item); };
   if (d.type == PsdType::Playlist) {
-    for (int i = playlistIndex_ + 1; i < static_cast<int>(d.items.size()); i++) {
-      if (!streamOf(d.items[i].ref)) continue;
+    const auto rest = d.items.begin() + std::min(playlistIndex_ + 1, static_cast<int>(d.items.size()));
+    const auto next = std::find_if(rest, d.items.end(), isElse);
+    if (next != d.items.end()) {
       cancelWait();
       paused_ = false;
-      playlistIndex_ = i - 1;
+      playlistIndex_ = static_cast<int>(next - d.items.begin()) - 1;
       playNextPlaylistItem();
       return;
     }
-  } else if (const std::optional<int64_t> target = timeoutTarget(d); target && *target != currentOffset_) {
-    if (listAt(*target)) {
+  } else if (const std::optional<int64_t> target = timeoutTarget(d)) {
+    const std::optional<PsdDescriptor> list = listAt(*target);
+    if (list && list->type != PsdType::End &&
+        (hasChoices(*list) || isElse(list->item) || std::any_of(list->items.begin(), list->items.end(), isElse))) {
       goToChosen(*target);
       return;
     }

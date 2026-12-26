@@ -914,10 +914,16 @@ TEST(next_past_a_damaged_list) {
   constexpr uint16_t kBroken = 0x7000;
   // To where the current node leads by itself, or else to the next video.
   for (const int item : {5, 40}) {
-    for (const int target : {1, 0, 9}) {  // a menu; the same node again; a damaged one
+    // A menu. And what isn't something else: the same node again, a damaged
+    // one, the end, a list that has nothing to show, and one with the same
+    // video.
+    for (const int target : {1, 0, 9, 2, 3, 4}) {
       PsdBuilder b;
       b.selection(0, {.item = item, .totime = 5, .timeout = PsdBuilder::slot(target), .next = kBroken});
       b.selection(1, {.item = 30, .choices = {PsdBuilder::slot(0)}});
+      b.end(2);
+      b.playlist(3, {.items = {99, 0}, .wait = 255});  // 99 isn't on the disc
+      b.playlist(4, {.items = {item}});
       // While it plays, while the disc waits, under Pause, and after going
       // back in it.
       for (const int how : {0, 1, 2, 3}) {
@@ -939,23 +945,29 @@ TEST(next_past_a_damaged_list) {
       }
     }
   }
-  // To the current list's next item that can be played, or else to the next
-  // video.
+  // To the current list's next item that is something else, or else to the
+  // next video.
   for (const int item : {5, 40}) {
     for (const bool another : {false, true}) {
       PsdBuilder b;
-      if (another) b.playlist(0, {.items = {item, 99, 0, 3}, .wait = 5, .next = kBroken});
-      if (!another) b.playlist(0, {.items = {item, 99, 0}, .wait = 255, .next = kBroken});  // 99 isn't on the disc
+      if (another) b.playlist(0, {.items = {item, 99, item, 0, 3}, .wait = 5, .next = kBroken});
+      if (!another) b.playlist(0, {.items = {item, 99, item, 0}, .wait = 255, .next = kBroken});
       for (const bool over : {false, true}) {
         Engine e(b);
         e.engine.start();
-        if (over) e.engine.onEof();
+        if (over) {
+          e.engine.onEof();
+          if (e.host.loadedTracks.size() > 1) e.engine.onEof();  // no wait between its two times
+        }
         const bool ends = !another && item == 40 && over;  // there's nothing more
+        const size_t before = e.host.loadedTracks.size();
         e.engine.onRemoteButton(RemoteButton::Next);
         CHECK(e.engine.state().kind == (ends ? Kind::End : Kind::Playing));
-        if (!ends) {
+        if (ends || (!another && item == 40)) {
+          CHECK_EQ(e.host.loadedTracks.size(), before);
+        } else {
           CHECK_EQ(e.host.stops, 0);
-          CHECK_EQ(e.host.lastTrack(), another ? 3 : item == 5 ? 6 : 40);
+          CHECK_EQ(e.host.lastTrack(), another ? 3 : 6);
         }
       }
     }

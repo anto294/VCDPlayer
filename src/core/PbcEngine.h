@@ -158,13 +158,16 @@ class PbcEngine {
   // Where the menus break off, the disc needn't: plays the videos after the
   // last one played, as on a disc without menus.
   void goOnWithoutMenus();
-  // Next, where the list it leads to is damaged: on to what the current one
-  // still has to play, or leads to by itself, or else to the next video. If
-  // there's none, that's the end of the disc, unless it isn't there yet.
+  // Next, where the list it leads to is damaged: on to the first thing that is
+  // something else: in what the current one still has to play, or leads to by
+  // itself, or else the next video. If there's none, that's the end of the
+  // disc, unless it isn't there yet.
   void nextWithoutList();
   // Where an item is; nothing if it can't be played (none, unknown,
   // unresolved).
   std::optional<StreamRef> streamOf(const ItemRef& ref) const;
+  // Whether it can be played, and isn't what was played last.
+  bool isSomethingElse(const PsdItem& item) const;
   // Returns false if it can't be played.
   bool playItemRef(const ItemRef& ref);
   // Playlist node: play its next item, or once all are done go to nextOfs.
