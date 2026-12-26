@@ -76,7 +76,6 @@ MpvPlayer::MpvPlayer(QObject* parent) : QObject(parent) {
   mpv_set_option_string(mpv_, "demuxer-lavf-format", "mpeg");
   mpv_set_option_string(mpv_, "volume", "100");
   mpv_set_option_string(mpv_, "mute", "no");
-  mpv_set_option_string(mpv_, "screenshot-template", "vcdplayer-%tY%tm%td-%tH%tM%tS");
 
   const int rc = mpv_initialize(mpv_);
   if (rc < 0) throw std::runtime_error(QString("mpv_initialize() failed: %1").arg(mpv_error_string(rc)).toStdString());

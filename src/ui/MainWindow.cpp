@@ -6,6 +6,7 @@
 #include <QCloseEvent>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDir>
@@ -279,9 +280,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   session_ = new DiscSession(player_, this);
   sleepInhibitor_ = new SleepInhibitor(this);
   setupMpris();
-
-  // mpv creates it with the first screenshot.
-  player_->setPropertyString("screenshot-directory", ScreenshotDir());
 
   auto* central = new QWidget(this);
   setCentralWidget(central);
@@ -1088,8 +1086,20 @@ void MainWindow::setShowTimeLabel(bool show) {
 }
 
 void MainWindow::takeScreenshot() {
-  showBriefly(player_->command({"screenshot"}) >= 0 ? tr("Screenshot saved to %1").arg(ScreenshotDir())
-                                                    : tr("No screenshot taken: there's no picture to save."));
+  if (!player_->hasVideo()) {
+    showBriefly(tr("No screenshot taken: there's no picture to save."));
+    return;
+  }
+  // The file is named here rather than by mpv, which refuses to take two in
+  // the same second.
+  const QDir dir(ScreenshotDir());
+  const QString name = QStringLiteral("vcdplayer-") +
+                       QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+  QString file = dir.filePath(name + QStringLiteral(".jpg"));
+  for (int n = 2; QFileInfo::exists(file); n++) file = dir.filePath(QStringLiteral("%1-%2.jpg").arg(name).arg(n));
+  const bool saved = dir.mkpath(QStringLiteral(".")) && player_->command({"screenshot-to-file", file}) >= 0;
+  showBriefly(saved ? tr("Screenshot saved to %1").arg(QDir::toNativeSeparators(file))
+                    : tr("The screenshot couldn't be saved to %1").arg(QDir::toNativeSeparators(dir.path())));
 }
 
 void MainWindow::showBriefly(const QString& message) {
