@@ -66,6 +66,7 @@ void PbcEngine::start() {
   paused_ = false;
   immediateJumps_ = 0;
   lastTrack_ = 0;
+  playing_ = {};
   currentDescriptor_.reset();
   plainTrack_.reset();
   if (pbcAvailable()) {
@@ -514,11 +515,14 @@ void PbcEngine::nextWithoutList() {
       return;
     }
   } else if (const std::optional<int64_t> target = timeoutTarget(d)) {
-    const std::optional<PsdDescriptor> list = listAt(*target);
-    if (list && list->type != PsdType::End &&
-        (hasChoices(*list) || isElse(list->item) || std::any_of(list->items.begin(), list->items.end(), isElse))) {
-      goToChosen(*target);
-      return;
+    if (const std::optional<PsdDescriptor> list = listAt(*target); list && list->type != PsdType::End) {
+      // A play list counts by what it begins with.
+      const auto isThere = [this](const PsdItem& item) { return streamOf(item.ref).has_value(); };
+      const auto first = std::find_if(list->items.begin(), list->items.end(), isThere);
+      if (hasChoices(*list) || isElse(list->item) || (first != list->items.end() && isElse(*first))) {
+        goToChosen(*target);
+        return;
+      }
     }
   }
   // While something plays, or is to follow anyway, that's better than the

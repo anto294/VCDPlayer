@@ -915,15 +915,15 @@ TEST(next_past_a_damaged_list) {
   // To where the current node leads by itself, or else to the next video.
   for (const int item : {5, 40}) {
     // A menu. And what isn't something else: the same node again, a damaged
-    // one, the end, a list that has nothing to show, and one with the same
-    // video.
+    // one, the end, a list that has nothing to show, and one that begins with
+    // the same video.
     for (const int target : {1, 0, 9, 2, 3, 4}) {
       PsdBuilder b;
       b.selection(0, {.item = item, .totime = 5, .timeout = PsdBuilder::slot(target), .next = kBroken});
       b.selection(1, {.item = 30, .choices = {PsdBuilder::slot(0)}});
       b.end(2);
       b.playlist(3, {.items = {99, 0}, .wait = 255});  // 99 isn't on the disc
-      b.playlist(4, {.items = {item}});
+      b.playlist(4, {.items = {99, item, 7}});
       // While it plays, while the disc waits, under Pause, and after going
       // back in it.
       for (const int how : {0, 1, 2, 3}) {
@@ -971,6 +971,20 @@ TEST(next_past_a_damaged_list) {
         }
       }
     }
+  }
+}
+
+TEST(next_forgets_what_played_before_a_restart) {
+  // A pause, then a video; and Next during the pause.
+  PsdBuilder b;
+  b.playlist(0, {.items = {0, 10}, .wait = 5, .next = 0x7000});
+  Engine e(b);
+  for (int i = 0; i < 2; i++) {
+    e.engine.start();
+    CHECK(e.engine.isWaiting());
+    e.engine.onRemoteButton(RemoteButton::Next);
+    CHECK_EQ(e.host.lastTrack(), 10);
+    e.engine.onRemoteButton(RemoteButton::Stop);
   }
 }
 
