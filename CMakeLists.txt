@@ -17,6 +17,7 @@ add_library(vcdcore STATIC
     src/core/VcdMeta.cpp
     src/core/PbcEngine.cpp
     src/core/DiscLoader.cpp
+    src/core/DiscStream.cpp
     src/core/MpegTiming.cpp
     src/core/Utf8Path.cpp
 )

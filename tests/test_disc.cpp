@@ -1,12 +1,12 @@
 // .cue parsing, image layout and full disc loading.
 
 #include <cstring>
-#include <memory>
 
 #include "Cdxa.h"
 #include "Cue.h"
 #include "DiscBuilder.h"
 #include "DiscLoader.h"
+#include "FakeDrive.h"
 #include "TestSupport.h"
 
 using test::SyntheticVcd;
@@ -169,76 +169,39 @@ TEST(not_a_video_cd) {
   CHECK_DISC_ERROR(vcd::loadDisc(dir.file("disc.cue")), DiscError::Code::NotVideoCd);
 }
 
-namespace {
-
-// A disc held in memory, read through DiscImage::openDevice as a drive's
-// would be. Counts its readers: each CdxaReader must open its own.
-struct MemoryDisc {
-  test::Image image = SyntheticVcd().wholeDisc();
-  int opened = 0;
-
-  class Source final : public vcd::SectorSource {
-   public:
-    explicit Source(const test::Image& image) : image_(image) {}
-    void read(int64_t lba, int64_t count, uint8_t* out) override {
-      if (lba < 0 || lba + count > image_.sectors()) throw DiscError(DiscError::Code::DriveUnreadable, "out of range");
-      std::memcpy(out, image_.sector(static_cast<int>(lba)), static_cast<size_t>(count) * vcd::kSectorSize);
-    }
-
-   private:
-    const test::Image& image_;
-  };
-
-  vcd::DiscImage discImage() {
-    vcd::DiscImage d;
-    d.regions.push_back(vcd::ImageRegion{0, 0, 0, image.sectors()});
-    d.openDevice = [this]() -> std::unique_ptr<vcd::SectorSource> {
-      opened++;
-      return std::make_unique<Source>(image);
-    };
-    return d;
-  }
-
-  static vcd::Disc trackList() {
-    vcd::Disc disc;
-    for (int n : {1, 2}) {
-      vcd::Track t;
-      t.number = n;
-      t.mode = "MODE2/2352";
-      disc.tracks.push_back(t);
-    }
-    return disc;
-  }
-};
-
-}  // namespace
-
 TEST(loads_a_disc_through_a_sector_source) {
-  MemoryDisc memory;
-  const vcd::LoadedDisc disc = vcd::loadDisc(MemoryDisc::trackList(), memory.discImage());
+  test::FakeDrive drive(SyntheticVcd().wholeDisc());
+  vcd::Disc tracks;
+  for (int n : {1, 2}) {
+    vcd::Track t;
+    t.number = n;
+    t.mode = "MODE2/2352";
+    tracks.tracks.push_back(t);
+  }
+  const vcd::LoadedDisc disc = vcd::loadDisc(tracks, drive.image());
   checkSyntheticDisc(disc);
-  CHECK(memory.opened > 0);
+  CHECK(drive.opened > 0);
 
-  // The loaded disc keeps reading from the device, through a reader of
-  // its own: the video track's payload, as mpv would get it.
-  const int before = memory.opened;
+  // The loaded disc keeps reading from the drive, through a reader of its
+  // own: the video track's payload, as mpv would get it.
+  const int before = drive.opened;
   vcd::CdxaReader reader = vcd::CdxaReader::open(disc.image);
-  CHECK_EQ(memory.opened, before + 1);
+  CHECK_EQ(drive.opened, before + 1);
   const vcd::StreamRef video = disc.trackStreams.at(2);
   const std::vector<uint8_t> payload = reader.readForm2Range(video.lba, video.sectorCount);
   CHECK_EQ(payload.size(), static_cast<size_t>(video.sectorCount) * vcd::kForm2DataSize);
-  CHECK(std::memcmp(payload.data(), memory.image.sector(static_cast<int>(video.lba)) + vcd::kForm1DataOffset,
-                    vcd::kForm2DataSize) == 0);
+  CHECK(std::memcmp(payload.data(), drive.disc.form1Payload(static_cast<int>(video.lba)), vcd::kForm2DataSize) == 0);
   CHECK_EQ(readHeaderIso(disc.image, SyntheticVcd::kVideoIsoLba + 3), int64_t{SyntheticVcd::kVideoIsoLba + 3});
 
   // Nothing is read past what the drive reported as the disc's end.
-  CHECK_DISC_ERROR(reader.readForm2Range(memory.image.sectors() - 1, 2), DiscError::Code::CorruptImage);
+  CHECK_DISC_ERROR(reader.readForm2Range(drive.disc.sectors() - 1, 2), DiscError::Code::CorruptImage);
 }
 
 TEST(sector_source_read_errors_reach_the_caller) {
-  MemoryDisc memory;
-  vcd::DiscImage image = memory.discImage();
-  image.regions[0].count += 5;  // the drive claims sectors it then can't read
-  vcd::CdxaReader reader = vcd::CdxaReader::open(image);
-  CHECK_DISC_ERROR(reader.readForm2Range(memory.image.sectors(), 1), DiscError::Code::DriveUnreadable);
+  test::FakeDrive drive(SyntheticVcd().wholeDisc());
+  drive.unreadable = {50};
+  vcd::CdxaReader reader = vcd::CdxaReader::open(drive.image());
+  CHECK_EQ(reader.readForm2Range(40, 10).size(), size_t{10} * vcd::kForm2DataSize);
+  CHECK_DISC_ERROR(reader.readForm2Range(40, 11), DiscError::Code::DriveUnreadable);
+  CHECK_DISC_ERROR(reader.readForm1Range(50, 1), DiscError::Code::DriveUnreadable);
 }

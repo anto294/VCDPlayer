@@ -1,0 +1,187 @@
+// DiscStream, what mpv reads a track or segment item from: over an image
+// file and over a drive, damaged discs included.
+
+#include <algorithm>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "DiscStream.h"
+#include "FakeDrive.h"
+#include "MpegTiming.h"
+#include "PbcEngine.h"
+#include "TestSupport.h"
+
+namespace {
+
+constexpr int kPayload = vcd::kForm2DataSize;
+constexpr int kFirst = 30;  // where the stream starts on the disc
+
+// Every payload byte tells which sector and offset it belongs to.
+char expectedByte(int64_t streamOffset) {
+  const int64_t sector = kFirst + streamOffset / kPayload;
+  return static_cast<char>((sector * 31 + streamOffset % kPayload) % 251 + 1);  // never 0
+}
+
+test::Image patternDisc(int sectors) {
+  test::Image image(sectors);
+  for (int s = 0; s < sectors; s++) {
+    image.stamp(s, s);
+    for (int i = 0; i < kPayload; i++) {
+      image.form1Payload(s)[i] = static_cast<uint8_t>((int64_t{s} * 31 + i) % 251 + 1);
+    }
+  }
+  return image;
+}
+
+std::string readAll(vcd::DiscStream& stream, uint64_t request, int64_t* error = nullptr) {
+  std::string all;
+  std::vector<char> buf(request);
+  while (true) {
+    const int64_t n = stream.read(buf.data(), request);
+    if (error) *error = n;
+    if (n <= 0) return all;
+    CHECK(n <= static_cast<int64_t>(request));
+    all.append(buf.data(), static_cast<size_t>(n));
+  }
+}
+
+bool sectorIsGood(const std::string& data, int64_t sector) {
+  for (int64_t at = sector * kPayload; at < (sector + 1) * kPayload; at++) {
+    if (data[static_cast<size_t>(at)] != expectedByte(at)) return false;
+  }
+  return true;
+}
+
+bool sectorIsZero(const std::string& data, int64_t sector) {
+  const auto begin = data.begin() + sector * kPayload;
+  return std::all_of(begin, begin + kPayload, [](char c) { return c == 0; });
+}
+
+}  // namespace
+
+TEST(stream_is_the_payloads_end_to_end) {
+  test::TempDir dir;
+  patternDisc(kFirst + 60).save(dir.file("d.bin"));
+  vcd::DiscImage image;
+  image.files = {dir.file("d.bin")};
+  image.regions.push_back(vcd::ImageRegion{0, 0, 0, kFirst + 60});
+  test::FakeDrive drive(patternDisc(kFirst + 60));
+
+  for (const vcd::DiscImage& source : {image, drive.image()}) {
+    for (const uint64_t request : {uint64_t{777}, uint64_t{2324}, uint64_t{65536}, uint64_t{1000000}}) {
+      vcd::DiscStream stream(source, kFirst, 60);
+      CHECK_EQ(stream.size(), int64_t{60} * kPayload);
+      int64_t last = -1;
+      const std::string data = readAll(stream, request, &last);
+      CHECK_EQ(last, int64_t{0});  // the end, not an error
+      CHECK_EQ(data.size(), static_cast<size_t>(60 * kPayload));
+      for (int s = 0; s < 60; s++) CHECK(sectorIsGood(data, s));
+    }
+  }
+}
+
+TEST(stream_seeks) {
+  test::FakeDrive drive(patternDisc(kFirst + 60));
+  vcd::DiscStream stream(drive.image(), kFirst, 60);
+  char c = 0;
+  for (const int64_t at : {int64_t{100000}, int64_t{5}, int64_t{60} * kPayload - 1, int64_t{0}}) {
+    CHECK(stream.seek(at));
+    CHECK_EQ(stream.read(&c, 1), int64_t{1});
+    CHECK_EQ(c, expectedByte(at));
+  }
+  CHECK(stream.seek(stream.size()));
+  CHECK_EQ(stream.read(&c, 1), int64_t{0});
+  CHECK(!stream.seek(stream.size() + 1));
+  CHECK(!stream.seek(-1));
+}
+
+TEST(stream_reads_a_drive_in_single_commands_and_never_twice) {
+  test::FakeDrive drive(patternDisc(kFirst + 200));
+  vcd::DiscStream stream(drive.image(), kFirst, 200);
+  CHECK(stream.seek(1000));  // as after a seek of mpv's: not at a sector's start
+  readAll(stream, 131072);
+  CHECK_EQ(drive.sectorsRead, int64_t{200});
+  CHECK(drive.largestRead <= 16);
+}
+
+TEST(stream_turns_unreadable_sectors_into_zeros) {
+  test::FakeDrive drive(patternDisc(kFirst + 100));
+  drive.unreadable = {kFirst + 0, kFirst + 40, kFirst + 99};
+  vcd::DiscStream stream(drive.image(), kFirst, 100);
+  int64_t last = -1;
+  const std::string data = readAll(stream, 65536, &last);
+  CHECK_EQ(last, int64_t{0});
+  CHECK_EQ(data.size(), static_cast<size_t>(100 * kPayload));
+  for (int s = 0; s < 100; s++) CHECK(s == 0 || s == 40 || s == 99 ? sectorIsZero(data, s) : sectorIsGood(data, s));
+}
+
+TEST(stream_gets_past_long_damage_with_few_tries) {
+  // 4 seconds of it. A drive takes seconds over each sector it can't read.
+  test::FakeDrive drive(patternDisc(kFirst + 1000));
+  for (int s = 100; s < 400; s++) drive.unreadable.insert(kFirst + s);
+  vcd::DiscStream stream(drive.image(), kFirst, 1000);
+  const std::string data = readAll(stream, 65536);
+  CHECK_EQ(data.size(), static_cast<size_t>(1000 * kPayload));
+  CHECK(drive.failedReads <= 20);
+  for (int s = 0; s < 100; s++) CHECK(sectorIsGood(data, s));
+  for (int s = 100; s < 400; s++) CHECK(sectorIsZero(data, s));
+  for (int s = 400 + 32; s < 1000; s++) CHECK(sectorIsGood(data, s));  // at most 32 good ones passed over
+}
+
+TEST(stream_ends_when_the_disc_is_gone) {
+  test::FakeDrive drive(patternDisc(kFirst + 3000));
+  vcd::DiscStream stream(drive.image(), kFirst, 3000);
+  std::vector<char> buf(65536);
+  for (int i = 0; i < 10; i++) CHECK(stream.read(buf.data(), buf.size()) > 0);
+  drive.ejected = true;
+  int64_t last = 0;
+  const std::string rest = readAll(stream, buf.size(), &last);
+  CHECK_EQ(last, int64_t{-1});
+  CHECK(rest.size() < size_t{1000} * kPayload);
+  CHECK(drive.failedReads <= 40);
+  CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});  // and stays that way
+}
+
+TEST(stream_reads_again_after_seeking_out_of_damage) {
+  test::FakeDrive drive(patternDisc(kFirst + 200));
+  for (int s = 50; s < 90; s++) drive.unreadable.insert(kFirst + s);
+  vcd::DiscStream stream(drive.image(), kFirst, 200);
+  std::vector<char> buf(65536);
+  CHECK(stream.seek(int64_t{50} * kPayload));
+  CHECK(stream.read(buf.data(), buf.size()) > 0);
+  drive.unreadable.clear();  // wiped clean
+  CHECK(stream.seek(int64_t{50} * kPayload));
+  const std::string data = readAll(stream, 65536);
+  for (int s = 50; s < 200; s++) {
+    CHECK(std::memcmp(data.data() + (s - 50) * kPayload, drive.disc.form1Payload(kFirst + s), kPayload) == 0);
+  }
+}
+
+TEST(stream_of_an_image_ends_at_a_read_error) {
+  // No drive, no scratches: the .bin is shorter than its disc.
+  test::TempDir dir;
+  patternDisc(kFirst + 60).save(dir.file("d.bin"), 0, kFirst + 20);
+  vcd::DiscImage image;
+  image.files = {dir.file("d.bin")};
+  image.regions.push_back(vcd::ImageRegion{0, 0, 0, kFirst + 60});
+  vcd::DiscStream stream(image, kFirst, 60);
+  int64_t last = 0;
+  readAll(stream, 2324, &last);
+  CHECK_EQ(last, int64_t{-1});
+}
+
+TEST(stream_can_be_cancelled) {
+  test::FakeDrive drive(patternDisc(kFirst + 2000));
+  for (int s = 0; s < 2000; s++) drive.unreadable.insert(kFirst + s);
+  vcd::DiscStream stream(drive.image(), kFirst, 2000);
+  // Stop pressed while the drive is at its third unreadable sector.
+  drive.onRead = [&]() {
+    if (drive.reads == 3) stream.cancel();
+  };
+  std::vector<char> buf(65536);
+  CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});
+  CHECK_EQ(drive.reads, 3);
+  CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});
+  CHECK_EQ(drive.reads, 3);
+}
