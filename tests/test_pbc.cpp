@@ -910,21 +910,26 @@ TEST(videos_go_on_where_the_menus_break_off) {
   }
 }
 
-TEST(next_leaves_it_to_a_disc_that_goes_on_by_itself) {
+TEST(next_goes_on_with_what_follows_anyway) {
   constexpr uint16_t kBroken = 0x7000;
   PsdBuilder b;
   b.selection(0, {.item = 40, .totime = 5, .timeout = PsdBuilder::slot(2), .next = kBroken});
   b.playlist(1, {.items = {40, 3}, .wait = 5, .next = kBroken});
   b.selection(2, {.item = 6, .choices = {PsdBuilder::slot(0)}});
-  for (const int slot : {0, 1}) {
-    Engine e(b, PsdBuilder::lot(PsdBuilder::slot(slot)));
-    e.engine.start();
-    e.engine.onEof();
-    CHECK(e.engine.isWaiting());
-    e.engine.onRemoteButton(RemoteButton::Next);
-    CHECK(e.engine.isWaiting());
-    e.host.fire(TimerId::Navigation);
-    CHECK_EQ(e.host.lastTrack(), slot == 0 ? 6 : 3);
+  // While it waits, under Pause, and after going back in what was over.
+  for (const int how : {0, 1, 2}) {
+    for (const int slot : {0, 1}) {
+      Engine e(b, PsdBuilder::lot(PsdBuilder::slot(slot)));
+      e.engine.start();
+      e.engine.onEof();
+      CHECK(e.engine.isWaiting());
+      if (how == 1) e.engine.onRemoteButton(RemoteButton::Pause);
+      if (how == 2) e.engine.onPlayingAgain();
+      e.engine.onRemoteButton(RemoteButton::Next);
+      CHECK(!e.engine.isWaiting());
+      CHECK(!e.host.has(TimerId::Navigation));
+      CHECK_EQ(e.host.lastTrack(), slot == 0 ? 6 : 3);
+    }
   }
 }
 

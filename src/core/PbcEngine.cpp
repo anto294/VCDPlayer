@@ -443,13 +443,19 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Next && d && d->nextOfs.kind == PsdOfs::Kind::Offset) {
-    // Where the menus break off, the next video will do. But not in a menu,
-    // where there are others to choose, nor if the disc is about to go on by
-    // itself; and the last one can be watched to its end.
+    // Where the menus break off, what follows anyway will do, if the disc is
+    // only waiting to go on, or else the next video. But not in a menu, where
+    // there are others to choose; and the last video can be watched to its
+    // end.
     const bool lastOne = sinkInUse_ && !itemOver_ && !neighborTrack(lastTrack_, true);
-    if (canChoose() || wait_ || lastOne || listAt(d->nextOfs.byteOffset)) {
+    if (canChoose() || listAt(d->nextOfs.byteOffset)) {
       goToChosen(d->nextOfs.byteOffset);
-    } else {
+    } else if (wait_) {
+      const std::function<void()> goOn = wait_->then;
+      cancelWait();
+      paused_ = false;
+      goOn();
+    } else if (!lastOne) {
       paused_ = false;
       goOnWithoutMenus();
     }
