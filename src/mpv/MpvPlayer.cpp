@@ -65,6 +65,11 @@ MpvPlayer::MpvPlayer(QObject* parent) : QObject(parent) {
   mpv_set_option_string(mpv_, "vo", "libmpv");
   mpv_set_option_string(mpv_, "keep-open", "yes");
   mpv_set_option_string(mpv_, "idle", "yes");
+  // Everything on a Video CD is an MPEG program stream. Left to guess, mpv
+  // fails on items too short to tell (a still picture with little in it), or
+  // with unreadable sectors at their start.
+  mpv_set_option_string(mpv_, "demuxer", "lavf");
+  mpv_set_option_string(mpv_, "demuxer-lavf-format", "mpeg");
   mpv_set_option_string(mpv_, "volume", "100");
   mpv_set_option_string(mpv_, "mute", "no");
   mpv_set_option_string(mpv_, "screenshot-template", "vcdplayer-%tY%tm%td-%tH%tM%tS");
