@@ -404,6 +404,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   });
 
   connect(player_, &MpvPlayer::propertyChanged, this, &MainWindow::onMpvPropertyChanged);
+  connect(player_, &MpvPlayer::fileLoaded, this, [this]() {
+    if (!itemUnreadable_) return;
+    itemUnreadable_ = false;
+    showDiscStatus();
+  });
   connect(player_, &MpvPlayer::logMessage, this, [](const QString& text) { qWarning().noquote() << text; });
 
   connect(session_, &DiscSession::discLoaded, this, [this](const QString& volumeId, bool pbcEnabled) {

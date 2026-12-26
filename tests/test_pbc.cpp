@@ -96,7 +96,8 @@ struct FakeHost : vcd::IPlaybackSink, vcd::ITimerHost {
     lastSectors = sectors;
     lastStart = startSeconds;
   }
-  void play() override {}
+  int plays = 0;
+  void play() override { plays++; }
   void pause() override {}
   void stop() override { stops++; }
   bool still = false;
@@ -387,9 +388,21 @@ TEST(going_back_in_an_item_puts_off_what_follows_it) {
   e.engine.onPlayingAgain();  // nothing was over: no effect
   e.engine.onEof();
   CHECK(e.engine.isWaiting());
+  int plays = e.host.plays;
   e.engine.onPlayingAgain();  // the user seeks back a minute
   CHECK(!e.engine.isWaiting());
   CHECK(!e.host.has(TimerId::Navigation));
+  CHECK_EQ(e.host.plays, plays + 1);  // the disc was going on: it plays from there
+  e.engine.onEof();
+  CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{5000});
+  // Paused while it waits, then the user goes back in it: still paused.
+  e.engine.onRemoteButton(RemoteButton::Pause);
+  plays = e.host.plays;
+  e.engine.onPlayingAgain();
+  CHECK_EQ(e.host.plays, plays);
+  e.engine.onRemoteButton(RemoteButton::Play);
+  CHECK_EQ(e.host.plays, plays + 1);
+  CHECK(!e.engine.isWaiting());  // not before it ends
   e.engine.onEof();
   e.host.fire(TimerId::Navigation);
   CHECK_EQ(e.host.lastTrack(), 3);
@@ -415,6 +428,41 @@ TEST(going_back_in_an_item_puts_off_what_follows_it) {
   again.engine.onPlayingAgain();
   again.engine.onRemoteButton(RemoteButton::Next);
   CHECK_EQ(again.host.stops, 1);
+}
+
+TEST(going_back_in_what_a_menu_is_shown_over) {
+  // The menu has no item: it's chosen from over the last picture of the
+  // video before, which can still be gone back in.
+  PsdBuilder b;
+  b.playlist(0, {.items = {2}, .next = PsdBuilder::slot(1)});
+  b.selection(1, {.item = 0, .choices = {PsdBuilder::slot(0)}, .totime = 20, .timeout = PsdBuilder::slot(2)});
+  b.selection(2, {.item = 0, .choices = {PsdBuilder::slot(0)}});
+  Engine e(b);
+  e.engine.start();
+  CHECK(e.engine.hasItem());
+  e.engine.onEof();
+  CHECK(e.engine.state().kind == Kind::Menu);
+  CHECK(!e.engine.hasItem());
+  CHECK(e.engine.isWaiting());
+  const int plays = e.host.plays;
+  e.engine.onPlayingAgain();
+  CHECK_EQ(e.host.plays, plays + 1);
+  CHECK(!e.engine.isWaiting());  // the menu doesn't time out in the middle of it
+  e.engine.onEof();
+  CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{20000});
+  e.engine.onPlayingAgain();
+  CHECK_EQ(e.host.stops, 0);
+  // Still playing when the next menu with nothing to show comes: it stops.
+  e.engine.onRemoteButton(RemoteButton::Number, 1);
+  CHECK_EQ(e.host.loadedTracks.size(), size_t{2});
+  e.engine.onEof();
+  e.host.fire(TimerId::Navigation);
+  CHECK_EQ(e.host.stops, 0);
+  CHECK(!e.engine.isWaiting());
+  e.engine.onPlayingAgain();  // over the second menu, which doesn't time out
+  e.engine.onEof();
+  CHECK(!e.engine.isWaiting());
+  CHECK(e.engine.state().kind == Kind::Menu);
 }
 
 TEST(idle_menu_with_nothing_to_show_does_not_end_the_disc) {

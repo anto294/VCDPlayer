@@ -94,11 +94,15 @@ class PbcEngine {
   void onEof(ItemEnd how = ItemEnd::Played);
   // Call when an item that was over plays again: the user went back in it.
   void onPlayingAgain();
+  // Whether the current node has an item of its own, be it over by now or
+  // unplayable. A menu may have none, and be chosen from over what was on
+  // screen before.
+  bool hasItem() const { return loaded_.has_value(); }
 
   // Whether the disc is about to go on by itself, after a wait of its own:
   // between two pictures of a slide show, or before a menu times out. Pause
   // holds the wait, and Play starts it over.
-  bool isWaiting() const { return wait_.has_value() && !waitHeld_; }
+  bool isWaiting() const { return wait_ && wait_->state == Wait::State::Running; }
 
   State state() const;
 
@@ -131,6 +135,17 @@ class PbcEngine {
   std::function<void()> onWaitingChanged;
 
  private:
+  struct Wait {
+    int64_t ms;
+    std::function<void()> then;
+    enum class State {
+      Running,
+      Held,      // by Pause, until Play
+      AfterItem  // to start when what's playing (again) ends
+    };
+    State state = State::Running;
+  };
+
   void goTo(std::optional<int64_t> byteOffset);
   // Returns false if the item can't be played (none, unknown, unresolved).
   bool playItemRef(const ItemRef& ref);
@@ -143,6 +158,8 @@ class PbcEngine {
   void startSelectionWait(int64_t extraMs = 0);
   // Does `then` after `ms`, unless something else happens first.
   void startWait(int64_t ms, std::function<void()> then);
+  // Stops the clock of the running wait: held, or put off.
+  void suspendWait(Wait::State state);
   void cancelWait();
   void playPlainTrack(int trackNumber);
   // The closest video track after (or before) `trackNumber`, if any.
@@ -173,14 +190,9 @@ class PbcEngine {
   std::optional<PsdDescriptor> currentDescriptor_;
   int64_t currentOffset_ = -1;       // PSD byte offset of currentDescriptor_
   std::optional<StreamRef> loaded_;  // the current node's item, handed to the sink
-  bool itemOver_ = false;            // it has come to its end, and at most its last picture is left
   bool sinkInUse_ = false;           // the sink shows something, loaded_ or what a node before left
-  struct Wait {
-    int64_t ms;
-    std::function<void()> then;
-  };
-  std::optional<Wait> wait_;  // see isWaiting()
-  bool waitHeld_ = false;
+  bool itemOver_ = false;            // what the sink shows has come to its end
+  std::optional<Wait> wait_;         // see isWaiting()
   std::optional<int> plainTrack_;
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played

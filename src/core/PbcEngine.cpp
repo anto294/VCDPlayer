@@ -185,7 +185,6 @@ void PbcEngine::startSelectionWait(int64_t extraMs) {
 
 void PbcEngine::startWait(int64_t ms, std::function<void()> then) {
   wait_ = Wait{ms, std::move(then)};
-  waitHeld_ = false;
   timerHost_->scheduleTimeout(TimerId::Navigation, ms, [this]() {
     if (!wait_) return;
     const std::function<void()> go = std::move(wait_->then);
@@ -197,11 +196,17 @@ void PbcEngine::startWait(int64_t ms, std::function<void()> then) {
   if (onWaitingChanged) onWaitingChanged();
 }
 
+void PbcEngine::suspendWait(Wait::State state) {
+  if (!wait_) return;
+  timerHost_->cancelTimeout(TimerId::Navigation);
+  wait_->state = state;
+  if (onWaitingChanged) onWaitingChanged();
+}
+
 void PbcEngine::cancelWait() {
   if (!wait_) return;
   timerHost_->cancelTimeout(TimerId::Navigation);
   wait_.reset();
-  waitHeld_ = false;
   if (onWaitingChanged) onWaitingChanged();
 }
 
@@ -250,8 +255,12 @@ bool PbcEngine::playItemRef(const ItemRef& itemRef) {
 }
 
 void PbcEngine::onEof(ItemEnd how) {
-  if (!loaded_) return;  // a picture left by a node before: not this one's
   itemOver_ = true;
+  if (wait_ && wait_->state == Wait::State::AfterItem) {
+    startWait(wait_->ms, wait_->then);
+    return;
+  }
+  if (!loaded_) return;  // a picture left by a node before: not this one's
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
     if (const std::optional<int> next = neighborTrack(*plainTrack_, true)) {
@@ -291,12 +300,15 @@ void PbcEngine::onEof(ItemEnd how) {
 }
 
 void PbcEngine::onPlayingAgain() {
-  if (!loaded_ || !itemOver_) return;
+  if (!sinkInUse_ || !itemOver_) return;
   itemOver_ = false;
   if (!wait_) return;
-  // What was to follow, follows its next end.
-  cancelWait();
-  selectionPlaysLeft_ = 1;
+  // What was about to follow, follows its next end. The disc was going on,
+  // so this plays, rather than sit paused as the player leaves an item that
+  // has ended; unless Pause was holding it.
+  const bool goingOn = isWaiting();
+  suspendWait(Wait::State::AfterItem);
+  if (goingOn) sink_->play();
 }
 
 void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
@@ -350,7 +362,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
   if (btn == RemoteButton::Play) {
     if (stopped_ || ended_) {
       start();
-    } else if (waitHeld_) {
+    } else if (wait_ && wait_->state == Wait::State::Held) {
       startWait(wait_->ms, wait_->then);
     } else {
       sink_->play();
@@ -371,11 +383,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Pause) {
-    if (isWaiting()) {
-      timerHost_->cancelTimeout(TimerId::Navigation);
-      waitHeld_ = true;
-      if (onWaitingChanged) onWaitingChanged();
-    }
+    if (isWaiting()) suspendWait(Wait::State::Held);
     sink_->pause();
     return;
   }
@@ -413,7 +421,7 @@ void PbcEngine::load(const StreamRef& stream, double startSeconds) {
 }
 
 void PbcEngine::leaveOnlyPicture() {
-  if (loaded_ && !itemOver_ && !sink_->showsStill()) {
+  if (sinkInUse_ && !itemOver_ && !sink_->showsStill()) {
     sinkInUse_ = false;
     sink_->stop();
   }

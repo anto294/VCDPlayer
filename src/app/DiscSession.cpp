@@ -9,6 +9,13 @@
 #include "../core/DiscError.h"
 #include "../mpv/MpvPlayer.h"
 
+namespace {
+
+// What lasts less is a still picture.
+constexpr double kStillSeconds = 0.5;
+
+}  // namespace
+
 DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), player_(player) {
   registry_.installOn(player_->handle());
 
@@ -230,10 +237,10 @@ void DiscSession::stop() { player_->command({"stop"}); }
 
 bool DiscSession::showsStill() const {
   // Its length gives it away, a frame's, which mpv knows once it has the
-  // file open.
-  constexpr double kStillSeconds = 0.5;
+  // file open. (In this order: the length mustn't be the file before's.)
+  if (!player_->isOnLoadedFile()) return false;
   const QVariant length = player_->getProperty("duration");
-  return length.isValid() && length.toDouble() < kStillSeconds && player_->isOnLoadedFile();
+  return length.isValid() && length.toDouble() < kStillSeconds;
 }
 
 DiscSession::PendingTimer& DiscSession::timerFor(vcd::TimerId id) {
@@ -267,7 +274,10 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   const bool over = player_->getProperty("eof-reached").toBool();
   if (over != value.toBool()) return;  // it changed again, which is on its way
   if (over) {
-    pbc_->onEof(showsStill() ? vcd::PbcEngine::ItemEnd::Still : vcd::PbcEngine::ItemEnd::Played);
+    // Without timestamps its length may be unknown. Where it ended is not.
+    const bool still = showsStill() || (!player_->getProperty("duration").isValid() &&
+                                        player_->getProperty("time-pos").toDouble() < kStillSeconds);
+    pbc_->onEof(still ? vcd::PbcEngine::ItemEnd::Still : vcd::PbcEngine::ItemEnd::Played);
   } else {
     pbc_->onPlayingAgain();  // if it was over: a seek back
   }
@@ -294,5 +304,5 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
     return;
   }
   pbc_->onEof(vcd::PbcEngine::ItemEnd::Unplayable);
-  if (playlistEntryId == currentEntryId_ && !isIdle()) emit itemUnreadable();
+  if (playlistEntryId == currentEntryId_ && pbc_->hasItem()) emit itemUnreadable();
 }
