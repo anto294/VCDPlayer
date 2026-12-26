@@ -76,7 +76,7 @@ bool isNotACd(const CdIo_t* p) {
     return false;  // an older drive, or an image
   }
   const unsigned profile = static_cast<unsigned>(header[6]) << 8U | header[7];
-  return profile >= CDIO_MMC_FEATURE_PROF_DVD_ROM;
+  return profile >= CDIO_MMC_FEATURE_PROF_DVD_ROM && profile != CDIO_MMC_FEATURE_PROF_NON_CONFORM;
 }
 
 uint8_t toBcd(int64_t v) {
