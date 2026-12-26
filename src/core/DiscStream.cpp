@@ -61,7 +61,12 @@ int64_t DiscStream::read(char* buf, uint64_t size) {
   if (sectorEnd > pos_) end = sectorEnd;
 
   std::vector<uint8_t> data;
-  if (!readSectors(first, (end - 1) / kForm2DataSize - first + 1, &data)) return -1;
+  const int64_t count = (end - 1) / kForm2DataSize - first + 1;
+  if (!readSectors(first, count, &data)) {
+    // The image may just end somewhere in there. Up to that point, it's good.
+    if (fromDrive_ || count == 1 || !readSectors(first, 1, &data)) return -1;
+    end = (first + 1) * kForm2DataSize;
+  }
   std::memcpy(buf, data.data() + (pos_ - first * kForm2DataSize), static_cast<size_t>(end - pos_));
   const int64_t n = end - pos_;
   pos_ = end;

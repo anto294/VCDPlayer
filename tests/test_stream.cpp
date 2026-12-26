@@ -310,10 +310,15 @@ TEST(stream_of_an_image_ends_at_a_read_error) {
   vcd::DiscImage image;
   image.files = {dir.file("d.bin")};
   image.regions.push_back(vcd::ImageRegion{0, 0, 0, kFirst + 60});
-  vcd::DiscStream stream(image, kFirst, 60);
-  int64_t last = 0;
-  readAll(stream, 2324, &last);
-  CHECK_EQ(last, int64_t{-1});
+  // Everything there is gets played, however much is asked for at once.
+  for (const uint64_t request : {uint64_t{777}, uint64_t{2324}, uint64_t{65536}, uint64_t{1000000}}) {
+    vcd::DiscStream stream(image, kFirst, 60);
+    int64_t last = 0;
+    const std::string data = readAll(stream, request, &last);
+    CHECK_EQ(last, int64_t{-1});
+    CHECK_EQ(data.size(), static_cast<size_t>(20 * kPayload));
+    for (int s = 0; s < 20; s++) CHECK(sectorIsGood(data, s));
+  }
 }
 
 TEST(stream_can_be_cancelled) {
