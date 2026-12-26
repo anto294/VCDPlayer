@@ -20,6 +20,22 @@ QPushButton* makeButton(const QString& text, const QString& tooltip = QString())
   return btn;
 }
 
+// A disc's name is a single word more often than not, up to 32 characters
+// long (KARAOKE_HITS_COLLECTION_VOL_12). Zero-width spaces let it wrap: after
+// an underscore, or anywhere in what's still too long for a line.
+QString wrappable(const QString& name) {
+  constexpr int kLongWord = 14;
+  const QChar kBreakHere(0x200B);
+  QString out;
+  int word = 0;
+  for (const QChar c : name) {
+    word = c == QLatin1Char(' ') || c == QLatin1Char('_') ? 0 : word + 1;
+    out += c;
+    if (c == QLatin1Char('_') || word >= kLongWord) out += kBreakHere;
+  }
+  return out;
+}
+
 }  // namespace
 
 RemotePanel::RemotePanel(QWidget* parent) : QWidget(parent) {
@@ -57,6 +73,9 @@ RemotePanel::RemotePanel(QWidget* parent) : QWidget(parent) {
   // easily be wider than the panel; wrap instead of getting clipped.
   discStatus_->setWordWrap(true);
   discStatus_->setTextFormat(Qt::PlainText);
+  // Whatever the text, it's never a reason to make the panel wider than its
+  // column: half the buttons would be out of sight.
+  for (QLabel* label : {discTitle_, discStatus_}) label->setMinimumWidth(1);
   discInfoLayout->addWidget(discTitle_);
   discInfoLayout->addWidget(discStatus_);
   auto* discInfoWidget = new QWidget();
@@ -142,7 +161,7 @@ RemotePanel::RemotePanel(QWidget* parent) : QWidget(parent) {
 
 void RemotePanel::setDiscInfo(const QString& title, const QString& status) {
   hasDisc_ = true;
-  discTitle_->setText(title);
+  discTitle_->setText(wrappable(title));
   discStatus_->setText(status);
 }
 
