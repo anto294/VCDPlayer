@@ -79,9 +79,20 @@ constexpr double kResumeMargin = 30;
 // factor (VCD's 352x288 source, stretched to whatever the window ends up)
 // tends to leave behind; luma sharpened more than chroma is the usual
 // balance, since sharpening chroma harder introduces color fringing before
-// it looks any crisper.
+// it looks any crisper. What libswscale does with them is subtract that much
+// of a blurred copy of the picture: with no blur (sws-lgb/sws-cgb, in source
+// pixels) that's the picture itself, and nothing changes at all.
 constexpr double kCpuUpscaleLumaSharpen = 0.5;
 constexpr double kCpuUpscaleChromaSharpen = 0.3;
+constexpr double kCpuUpscaleBlur = 1.0;
+
+void applyCpuUpscaling(MpvPlayer* player, bool enabled) {
+  player->setPropertyFlag("sws-allow-zimg", !enabled);
+  player->setPropertyDouble("sws-lgb", enabled ? kCpuUpscaleBlur : 0.0);
+  player->setPropertyDouble("sws-cgb", enabled ? kCpuUpscaleBlur : 0.0);
+  player->setPropertyDouble("sws-ls", enabled ? kCpuUpscaleLumaSharpen : 0.0);
+  player->setPropertyDouble("sws-cs", enabled ? kCpuUpscaleChromaSharpen : 0.0);
+}
 
 QString formatTime(double seconds) {
   const int s = static_cast<int>(std::max(0.0, std::floor(seconds)));
@@ -271,11 +282,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   // Lanczos pass (see setCpuUpscalingEnabled()): applied directly here to
   // skip the "wrong backend active" notice on every launch.
   cpuUpscalingEnabled_ = QSettings().value(QStringLiteral("cpuUpscaling"), false).toBool();
-  if (cpuUpscalingEnabled_) {
-    player_->setPropertyFlag("sws-allow-zimg", false);
-    player_->setPropertyDouble("sws-ls", kCpuUpscaleLumaSharpen);
-    player_->setPropertyDouble("sws-cs", kCpuUpscaleChromaSharpen);
-  }
+  if (cpuUpscalingEnabled_) applyCpuUpscaling(player_, true);
 
   session_ = new DiscSession(player_, this);
   sleepInhibitor_ = new SleepInhibitor(this);
@@ -1229,13 +1236,7 @@ void MainWindow::setUpscaler(const QString& id) {
 void MainWindow::setCpuUpscalingEnabled(bool enabled) {
   cpuUpscalingEnabled_ = enabled;
   QSettings().setValue(QStringLiteral("cpuUpscaling"), enabled);
-  // zimg (on by default, see the constants' comment above) has to be turned
-  // off for sws-ls/sws-cs to have any effect at all — it's what actually
-  // does the scaling otherwise, and it has no sharpen-equivalent option of
-  // its own.
-  player_->setPropertyFlag("sws-allow-zimg", !enabled);
-  player_->setPropertyDouble("sws-ls", enabled ? kCpuUpscaleLumaSharpen : 0.0);
-  player_->setPropertyDouble("sws-cs", enabled ? kCpuUpscaleChromaSharpen : 0.0);
+  applyCpuUpscaling(player_, enabled);
   // Without this, mpv's SW backend just keeps using the scaler it built
   // before this toggle — it only reconfigures on a target-size change, not
   // on these options changing (see refreshSoftwareScaler()) — so the change
