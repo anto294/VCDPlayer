@@ -24,10 +24,7 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
     t->timer->setSingleShot(true);
     connect(t->timer, &QTimer::timeout, this, [this, t]() {
       if (!t->cb) return;
-      // A menu that times out to itself over a picture that can't be read
-      // isn't a disc that can't: failures only count in a row, with no time
-      // between them.
-      failedItemsInARow_ = 0;
+      waitedSinceFailure_ = true;
       const std::function<void()> cb = std::move(t->cb);
       t->cb = nullptr;
       cb();
@@ -228,6 +225,7 @@ void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeco
   // How far ahead mpv reads (its default is 1 second): enough of a margin
   // for a drive to get over a scratch or a seek without the video stalling.
   player_->setPropertyString("demuxer-readahead-secs", fromDrive_ ? QStringLiteral("15") : QStringLiteral("1"));
+  currentLba_ = lba;
   currentEntryId_ = player_->loadFile(QString::fromStdString(uri));
 }
 
@@ -303,7 +301,13 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // next item already (a timeout or a key press), and an earlier item's
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
-  if (++failedItemsInARow_ > kMaxFailedItemsInARow) {
+  // A menu that times out to itself over a picture that can't be read isn't
+  // a disc that can't: the same item again after a wait doesn't count.
+  const bool sameAgain = failedItemsInARow_ > 0 && waitedSinceFailure_ && currentLba_ == lastFailedLba_;
+  waitedSinceFailure_ = false;
+  lastFailedLba_ = currentLba_;
+  if (!sameAgain) failedItemsInARow_++;
+  if (failedItemsInARow_ > kMaxFailedItemsInARow) {
     pbc_->onRemoteButton(vcd::RemoteButton::Stop);
     emit itemUnreadable();
     return;
