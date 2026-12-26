@@ -28,6 +28,37 @@ std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry) {
   return data;
 }
 
+// A file the disc can be played without: empty if it's missing, or can't be
+// read (a scratch) or makes no sense.
+std::vector<uint8_t> readOptionalFile(CdxaReader& reader, const DirRecord& root, const std::string& path) {
+  try {
+    const std::optional<DirEntry> entry = resolvePath(reader, root, path);
+    return entry ? readWholeFile(reader, *entry) : std::vector<uint8_t>{};
+  } catch (const DiscError&) {
+    return {};
+  }
+}
+
+// The disc's chapters, none if ENTRIES.VCD isn't of any use.
+EntriesFile readEntries(CdxaReader& reader, const DirRecord& root) {
+  try {
+    const std::vector<uint8_t> file = readOptionalFile(reader, root, "VCD/ENTRIES.VCD");
+    return file.empty() ? EntriesFile{} : parseEntriesVcd(file);
+  } catch (const DiscError&) {
+    return {};
+  }
+}
+
+// The segment items (menu pictures and clips) in SEGMENT/, if any.
+std::vector<DirEntry> listSegments(CdxaReader& reader, const DirRecord& root) {
+  try {
+    const std::optional<DirEntry> dir = resolvePath(reader, root, "SEGMENT");
+    return dir ? listDirectory(reader, dir->lba, dir->length) : std::vector<DirEntry>{};
+  } catch (const DiscError&) {
+    return {};
+  }
+}
+
 // Whether the image holds ISO sector `lba` at all (a .cue can leave out
 // some of the disc's tracks, e.g. a multi-file rip with a file missing).
 bool inImage(const DiscImage& image, int64_t lba) {
@@ -67,16 +98,11 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
     throw DiscError(DiscError::Code::NotVideoCd, "VCD/INFO.VCD not found: this doesn't look like a valid Video CD.");
   out.info = parseInfoVcd(readWholeFile(fsReader, *infoEntry));
 
-  const std::optional<DirEntry> entriesEntry = resolvePath(fsReader, pvd.root, "VCD/ENTRIES.VCD");
-  if (entriesEntry) {
-    out.entriesFile = parseEntriesVcd(readWholeFile(fsReader, *entriesEntry));
-  }
-
+  // Chapters and menus are worth having, but the videos play without them.
+  out.entriesFile = readEntries(fsReader, pvd.root);
   if (out.info.pbcEnabled) {
-    const std::optional<DirEntry> lotEntry = resolvePath(fsReader, pvd.root, "VCD/LOT.VCD");
-    const std::optional<DirEntry> psdEntry = resolvePath(fsReader, pvd.root, "VCD/PSD.VCD");
-    if (lotEntry) out.lot = readWholeFile(fsReader, *lotEntry);
-    if (psdEntry) out.psd = readWholeFile(fsReader, *psdEntry);
+    out.lot = readOptionalFile(fsReader, pvd.root, "VCD/LOT.VCD");
+    out.psd = readOptionalFile(fsReader, pvd.root, "VCD/PSD.VCD");
   }
 
   // Video tracks: MPEGAV/AVSEQnn.DAT (MUSICnn.DAT on Video CD 1.0 discs)
@@ -117,16 +143,12 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
     }
   }
 
-  const std::optional<DirEntry> segmentDir = resolvePath(fsReader, pvd.root, "SEGMENT");
-  if (segmentDir) {
-    static const std::regex kItemRe(R"(^ITEM(\d{1,9})\.DAT$)", std::regex::icase);
-    for (const DirEntry& it : listDirectory(fsReader, segmentDir->lba, segmentDir->length)) {
-      std::smatch m;
-      if (!std::regex_match(it.name, m, kItemRe)) continue;
-      const int segNum = std::stoi(m[1]);
-      const int64_t sectorCount = (it.length + kForm1DataSize - 1) / kForm1DataSize;
-      out.segmentStreams[segNum] = StreamRef{it.lba, sectorCount};
-    }
+  static const std::regex kItemRe(R"(^ITEM(\d{1,9})\.DAT$)", std::regex::icase);
+  for (const DirEntry& it : listSegments(fsReader, pvd.root)) {
+    std::smatch m;
+    if (!std::regex_match(it.name, m, kItemRe)) continue;
+    const int64_t sectorCount = (it.length + kForm1DataSize - 1) / kForm1DataSize;
+    out.segmentStreams[std::stoi(m[1])] = StreamRef{it.lba, sectorCount};
   }
 
   fsReader.close();

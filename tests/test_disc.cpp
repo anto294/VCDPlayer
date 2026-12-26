@@ -253,3 +253,35 @@ TEST(sector_source_read_errors_reach_the_caller) {
   CHECK_DISC_ERROR(reader.readForm2Range(40, 11), DiscError::Code::DriveUnreadable);
   CHECK_DISC_ERROR(reader.readForm1Range(50, 1), DiscError::Code::DriveUnreadable);
 }
+
+TEST(disc_opens_without_its_chapters_and_menus) {
+  // ENTRIES.VCD is ISO sector 22; LOT.VCD and PSD.VCD are given 23 and 24.
+  SyntheticVcd source;
+  test::putBe32(source.image.form1Payload(21) + 0x2c, 64);  // INFO.VCD: there are menus
+  uint8_t* dir = source.image.form1Payload(19);
+  size_t off = SyntheticVcd::dirRecord(dir, "INFO.VCD;1", 21, 2048, false);
+  off += SyntheticVcd::dirRecord(dir + off, "ENTRIES.VCD;1", 22, 2048, false);
+  off += SyntheticVcd::dirRecord(dir + off, "LOT.VCD;1", 23, 2048, false);
+  SyntheticVcd::dirRecord(dir + off, "PSD.VCD;1", 24, 64, false);
+  vcd::Disc tracks;
+  for (const int n : {1, 2}) {
+    vcd::Track t;
+    t.number = n;
+    tracks.tracks.push_back(t);
+  }
+
+  test::FakeDrive drive(source.wholeDisc());
+  vcd::LoadedDisc disc = vcd::loadDisc(tracks, drive.image());
+  CHECK_EQ(disc.entriesFile.entries.size(), size_t{2});
+  CHECK_EQ(disc.lot.size(), size_t{2048});
+  CHECK_EQ(disc.psd.size(), size_t{64});
+
+  drive.unreadable = {22, 24};  // scratched
+  disc = vcd::loadDisc(tracks, drive.image());
+  CHECK(disc.entriesFile.entries.empty());
+  CHECK(disc.psd.empty());
+  CHECK_EQ(disc.trackStreams.count(2), size_t{1});
+
+  drive.unreadable = {21};  // INFO.VCD: this one says it's a Video CD at all
+  CHECK_DISC_ERROR(vcd::loadDisc(tracks, drive.image()), DiscError::Code::DriveUnreadable);
+}
