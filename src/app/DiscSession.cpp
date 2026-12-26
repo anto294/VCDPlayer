@@ -419,7 +419,7 @@ void DiscSession::checkDisc(bool toStart) {
   discCheck_ = check;
   if (toStart) emit lookingForDiscChanged();
   runInBackground(
-      [check, disc = *disc_]() {
+      [check, toStart, disc = *disc_]() {
         vcd::DrivePatience patience(std::chrono::seconds(10));  // a read error may be a passing one
         // Some answers in turn could go on for ever.
         constexpr int kMaxSearchMs = 30000;
@@ -435,6 +435,8 @@ void DiscSession::checkDisc(bool toStart) {
             why = e.code();
           }
           if (!patience.has(why)) return;
+          // openDrive(), which comes next then, waits for one to be put in.
+          if (toStart && check->answer == vcd::DiscPresence::Gone) return;
           std::this_thread::sleep_for(vcd::DrivePatience::kPause);
         }
       },
