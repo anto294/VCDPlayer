@@ -314,7 +314,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   progressLayout->setContentsMargins(0, 0, 0, 0);
   progressLayout->setSpacing(10);
   timeCurrentLabel_ = new QLabel(QStringLiteral("00:00"), progressRow_);
-  timeCurrentLabel_->setStyleSheet("font-size: 12px; color: #b7b9c2;");
+  timeCurrentLabel_->setStyleSheet("font-size: 12px;");
   seekBar_ = new QSlider(Qt::Horizontal, progressRow_);
   // No keyboard focus here, on the panel toggle or on the panel's scroll
   // area: the arrow keys belong to the remote control (keyPressEvent()),
@@ -327,7 +327,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   seekBarStyle->setParent(seekBar_);
   seekBar_->setStyle(seekBarStyle);
   timeDurationLabel_ = new QLabel(QStringLiteral("00:00"), progressRow_);
-  timeDurationLabel_->setStyleSheet("font-size: 12px; color: #b7b9c2;");
+  timeDurationLabel_->setStyleSheet("font-size: 12px;");
   progressLayout->addWidget(timeCurrentLabel_);
   progressLayout->addWidget(seekBar_, 1);
   progressLayout->addWidget(timeDurationLabel_);
