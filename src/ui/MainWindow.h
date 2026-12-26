@@ -110,6 +110,8 @@ class MainWindow : public QMainWindow {
   void setShowProgressBar(bool show);
   void setShowTimeLabel(bool show);
   void takeScreenshot();
+  // In the status bar, which is only there while it has something to say.
+  void showBriefly(const QString& message);
   void showAboutDialog();
   void showDiscInfoDialog();
 

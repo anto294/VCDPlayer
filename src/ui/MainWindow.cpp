@@ -125,6 +125,10 @@ QString ShaderDir() {
   return QDir::cleanPath(appDir + QStringLiteral("/../share/vcdplayer/shaders"));
 }
 
+QString ScreenshotDir() {
+  return QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/VCDPlayer");
+}
+
 // mpv's glsl-shaders value for a preset: full paths, joined with the
 // platform's path-list separator (':' on Unix, ';' on Windows). Shaders are
 // plain files (see ShaderDir()), not Qt resources: mpv reads them by path
@@ -269,9 +273,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   sleepInhibitor_ = new SleepInhibitor(this);
   setupMpris();
 
-  const QString screenshotDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + "/VCDPlayer";
-  QDir().mkpath(screenshotDir);
-  player_->setPropertyString("screenshot-directory", screenshotDir);
+  // mpv creates it with the first screenshot.
+  player_->setPropertyString("screenshot-directory", ScreenshotDir());
 
   auto* central = new QWidget(this);
   setCentralWidget(central);
@@ -365,6 +368,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   panelToggleButton_->raise();
 
   buildMenuBar();
+
+  // Left in place, the status bar would keep a strip of the window for
+  // itself after its first message, in full screen too.
+  statusBar()->setSizeGripEnabled(false);
+  statusBar()->hide();
+  connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& message) {
+    if (message.isEmpty()) statusBar()->hide();
+  });
 
   connect(video_, &VideoWidget::doubleClicked, this, &MainWindow::toggleFullscreen);
   connect(video_, &VideoWidget::rightClicked, this, &MainWindow::showContextMenuAt);
@@ -1048,9 +1059,14 @@ void MainWindow::setShowTimeLabel(bool show) {
 }
 
 void MainWindow::takeScreenshot() {
-  player_->command({"screenshot"});
-  const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + "/VCDPlayer";
-  statusBar()->showMessage(tr("Screenshot saved to %1").arg(dir), 3000);
+  showBriefly(player_->command({"screenshot"}) >= 0 ? tr("Screenshot saved to %1").arg(ScreenshotDir())
+                                                    : tr("No screenshot taken: there's no picture to save."));
+}
+
+void MainWindow::showBriefly(const QString& message) {
+  constexpr int kMessageMs = 3000;
+  statusBar()->show();
+  statusBar()->showMessage(message, kMessageMs);
 }
 
 void MainWindow::showAboutDialog() {
