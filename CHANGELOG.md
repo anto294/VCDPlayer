@@ -26,6 +26,7 @@ Notable changes to VCD Player, release by release. Format loosely follows
   - a wide scratch could hold playback up for minutes, with Stop and
     quitting waiting for it too, or end the track. It's now passed over in
     growing steps, and mpv reads 15 seconds ahead to cover for it;
+  - after the computer was suspended, the video being played was cut short;
   - a scratch over the disc's chapters or menus had the whole disc
     refused: it now opens without them;
   - the drive menu froze the window while a drive was busy.
@@ -34,8 +35,8 @@ Notable changes to VCD Player, release by release. Format loosely follows
 - `.cue` files saved in Windows' code page, with an accented `.bin` name,
   failed to open. Opening something that isn't a `.cue` (the `.bin`, for
   one) read all of it into memory, and could crash.
-- When nothing on the disc can be read, playback stops and says so instead
-  of staying on "Playing" over a black picture.
+- When nothing on the disc can be read, or it's taken out, playback stops
+  and says so instead of staying on "Playing" over a black picture.
 - A menu whose picture can't be read stays open to choose from.
 - A video went on playing behind a menu that has no picture.
 - Pressing a key just as an item ended could skip the one it chose. In a
