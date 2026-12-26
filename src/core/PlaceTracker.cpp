@@ -18,16 +18,17 @@ void PlaceTracker::onLoading(const std::optional<PbcEngine::ResumePoint>& point,
   p.point = *point;
   p.seconds = seconds;
   // By its size, 75 sectors a second, more or less: for a video that is
-  // damaged at its end, or starts at a chapter, there's nothing better. Not
-  // even mpv's word, which is how far it has read then.
+  // damaged at its end, there's nothing better. Not even mpv's word, which is
+  // how far it has read then.
   constexpr double kSectorsPerSecond = 75;
   p.length = static_cast<double>(point->streamSectors) / kSectorsPerSecond;
   p.lengthIsKnown = false;
   for (const auto& [number, video] : videos_) {
     if (point->streamLba < video.lba || point->streamLba >= video.lba + video.sectorCount) continue;
     p.isVideo = true;
-    if (point->streamLba != video.lba || video.seconds < 0) continue;
-    p.length = video.seconds;
+    if (video.seconds < 0) continue;
+    // All of it, or from a chapter on.
+    p.length = video.seconds * static_cast<double>(point->streamSectors) / static_cast<double>(video.sectorCount);
     p.lengthIsKnown = true;
   }
   current_ = p;
@@ -62,8 +63,10 @@ void PlaceTracker::onState(PbcEngine::State::Kind state) {
   playing_ = state == Kind::Playing;
   if (playing_ || state == Kind::Menu) cutShort_.reset();
   // A video that broke off has been seen, as far as it goes, if the disc has
-  // nothing more to go on to. But not if there was more, only unreadable.
+  // nothing more to go on to. But not if there was more, only unreadable:
+  // that's no end, the disc is as good as cut short there.
   if (!playing_ && failed_ && failed_->opened && !othersFailed_) failed_.reset();
+  if (state == Kind::End && failed_ && othersFailed_ && failed_->isWorthKeeping()) onCutShort();
 }
 
 void PlaceTracker::onUserActed() { failed_.reset(); }

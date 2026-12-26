@@ -89,8 +89,21 @@ TEST(place_in_a_video_that_is_damaged_at_its_end) {
   }
   t.onOver();
   CHECK(!t.kept());
-  // From a chapter in the middle of a video on, a minute before its end.
+}
+
+TEST(place_in_a_video_played_from_a_chapter_on) {
+  // From the middle of a video on, and a minute before its end.
+  Tracker t;
   vcd::PbcEngine::ResumePoint p;
+  p.streamLba = 300000 + 22500;
+  p.streamSectors = 22500;
+  t.onState(Kind::Playing);
+  t.onLoading(p, 0);
+  t.onOpened();
+  t.onPosition(200);
+  CHECK(t.kept());
+  t.onPosition(280);  // of 300
+  CHECK(!t.kept());
   p.streamLba = 300000 + 40500;
   p.streamSectors = 4500;
   t.onLoading(p, 0);
@@ -167,9 +180,11 @@ TEST(place_before_a_run_of_failures) {
   CHECK_EQ(t.at(), 2);
   CHECK_EQ(t.seconds(), 300.0);
   CHECK(t.kept());
-  // The user has the disc go on somewhere else.
+  // Play has the disc go on from there, if the user likes...
   t.onUserActed();
-  CHECK(!t.place());
+  CHECK_EQ(t.at(), 2);
+  CHECK(t.place()->cutShort);
+  // ...or somewhere else.
   t.play(3, 100);
   CHECK_EQ(t.at(), 3);
   CHECK(t.hasPlayed());
@@ -188,6 +203,7 @@ TEST(disc_watched_to_its_unreadable_last_video) {
   t.onFailed();
   t.onState(Kind::End);
   CHECK(!t.kept());
+  CHECK(!t.place()->cutShort);
   CHECK(t.hasPlayed());  // so that isn't the place known from before
 }
 

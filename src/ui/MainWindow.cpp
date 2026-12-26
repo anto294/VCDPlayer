@@ -972,11 +972,13 @@ QVariantList withoutDisc(QVariantList list, const QString& path) {
 }  // namespace
 
 void MainWindow::saveResumePoint() {
+  if (!session_->disc()) return;
+  const QString path = resumeKey();
+  const QVariantList saved = loadResumeList();
+  QVariantList list = withoutDisc(saved, path);
   // Until something plays, what was saved still holds: it's being asked for,
   // or just being opened, or can't be read.
-  if (!session_->disc() || !session_->hasPlayed()) return;
-  const QString path = resumeKey();
-  QVariantList list = withoutDisc(loadResumeList(), path);
+  if (!session_->hasPlayed() && list.size() != saved.size()) return;
   if (const std::optional<vcd::Place> place = session_->place(); place && place->isWorthKeeping()) {
     list.prepend(QVariantMap{
         {QStringLiteral("path"), path},

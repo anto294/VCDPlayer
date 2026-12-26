@@ -345,13 +345,13 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   if (itemBroken_ && *itemBroken_) {
     itemFailed(how);  // that wasn't the end of it
   } else {
+    places_.onOver();
     itemOver(how);
   }
 }
 
 void DiscSession::itemOver(vcd::PbcEngine::ItemEnd how) {
   const int64_t entryId = currentEntryId_;
-  if (how != vcd::PbcEngine::ItemEnd::Unplayable) places_.onOver();
   pbc_->onEof(how);
   const bool loadedAnother = currentEntryId_ >= 0 && currentEntryId_ != entryId;
   if (how != vcd::PbcEngine::ItemEnd::Unplayable || loadedAnother) return;
