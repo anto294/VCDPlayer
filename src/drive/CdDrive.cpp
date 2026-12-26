@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -115,13 +116,16 @@ class CdioSectorSource final : public SectorSource {
       const int64_t n = std::min(kSectorsPerCommand, count - done);
       uint8_t* const at = out + done * kSectorSize;
       const auto readNow = [&]() { return isImage_ ? readImage(lba + done, n, at) : readDrive(lba + done, n, at); };
-      bool ok = readNow();
       // After a reset, or once it has got ready, a drive says so instead of
-      // doing what it was asked. It just has to be asked again.
-      constexpr int kMaxAttentions = 3;
-      for (int i = 0; i < kMaxAttentions && !ok && lastSense().key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION; i++) {
-        ok = readNow();
-      }
+      // doing what it was asked, and just has to be asked again. (At once, or
+      // it's rather a read that got it reset, and would again.)
+      const auto start = std::chrono::steady_clock::now();
+      const auto justSaysSo = [&]() {
+        return lastSense().key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION &&
+               std::chrono::steady_clock::now() - start < std::chrono::seconds(1);
+      };
+      bool ok = readNow();
+      for (int retries = 3; !ok && retries > 0 && justSaysSo(); retries--) ok = readNow();
       if (!ok) failRead(lba + done);
       done += n;
     }

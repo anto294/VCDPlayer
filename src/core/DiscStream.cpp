@@ -73,8 +73,9 @@ std::vector<uint8_t> DiscStream::readWhenReady(int64_t lba, int64_t count) {
       return payloads;
     } catch (const DiscError& e) {
       if (!patience_.has(e.code()) || cancelled_) throw;
+      std::this_thread::sleep_for(DrivePatience::kPause);
+      if (cancelled_) throw;  // rather than have the drive read once more
     }
-    std::this_thread::sleep_for(DrivePatience::kPause);
   }
 }
 
