@@ -285,7 +285,8 @@ jobs:
       - name: Bundle
         run: |
           mkdir -p dist
-          flatpak build-bundle flatpak-repo dist/VCDPlayer-linux-${{ matrix.arch }}.flatpak io.github.anto294.VCDPlayer
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            flatpak-repo dist/VCDPlayer-linux-${{ matrix.arch }}.flatpak io.github.anto294.VCDPlayer
 
       - uses: actions/upload-artifact@v7
         with:

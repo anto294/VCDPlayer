@@ -1,7 +1,8 @@
 # Flatpak manifest. Build locally (from the repo root) with:
 #   flatpak run org.flatpak.Builder --user --force-clean --install-deps-from=flathub \
 #     --repo=flatpak-repo flatpak-build packaging/flatpak/io.github.anto294.VCDPlayer.yml
-#   flatpak build-bundle flatpak-repo VCDPlayer.flatpak io.github.anto294.VCDPlayer
+#   flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+#     flatpak-repo VCDPlayer.flatpak io.github.anto294.VCDPlayer
 # CI does the same, see .github/workflows/build.yml.
 id: io.github.anto294.VCDPlayer
 runtime: org.kde.Platform
