@@ -59,6 +59,7 @@ constexpr int kPanelWidth = 224;      // remote panel column (its scroll area's 
 constexpr int kToggleRailWidth = 36;  // permanent slot for panelToggleButton_, see updateOverlayPositions()
 constexpr int kMaxRecentDiscs = 10;
 constexpr int kMaxResumePoints = 20;
+constexpr const char* kRepeats = "repeats";  // on a QAction whose shortcut can be held down
 // Only worth resuming: a real video (not a still or a short clip), not
 // just started and not about to end.
 constexpr double kResumeMinDuration = 120;
@@ -463,7 +464,12 @@ void MainWindow::buildMenuBar() {
   // shortcut-bearing actions to the window itself keeps them live. (They
   // die with the menu bar on retranslateUi(), which drops them from here.)
   for (QAction* action : menuBar()->findChildren<QAction*>()) {
-    if (!action->shortcut().isEmpty()) addAction(action);
+    if (action->shortcut().isEmpty()) continue;
+    addAction(action);
+    // Once for each press: held down, they'd flip full screen or Pause back
+    // and forth, or go through the disc's chapters. But volume and zoom go
+    // in steps.
+    if (!action->property(kRepeats).toBool()) action->setAutoRepeat(false);
   }
 
   applyMenuBarColors();
@@ -559,12 +565,14 @@ void MainWindow::buildAudioMenu() {
   auto* audioMenu = menuBar()->addMenu(tr("&Audio"));
   QAction* volUpAction = audioMenu->addAction(tr("Volume up"));
   volUpAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Up")));
+  volUpAction->setProperty(kRepeats, true);
   connect(volUpAction, &QAction::triggered, this, [this]() {
     const double v = std::min(100.0, player_->getProperty("volume").toDouble() + 5);
     player_->setPropertyDouble("volume", v);
   });
   QAction* volDownAction = audioMenu->addAction(tr("Volume down"));
   volDownAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Down")));
+  volDownAction->setProperty(kRepeats, true);
   connect(volDownAction, &QAction::triggered, this, [this]() {
     const double v = std::max(0.0, player_->getProperty("volume").toDouble() - 5);
     player_->setPropertyDouble("volume", v);
@@ -630,9 +638,11 @@ void MainWindow::buildViewMenu() {
   auto* zoomMenu = viewMenu->addMenu(tr("Zoom"));
   QAction* zoomInAction = zoomMenu->addAction(tr("Zoom in"));
   zoomInAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+=")));
+  zoomInAction->setProperty(kRepeats, true);
   connect(zoomInAction, &QAction::triggered, this, [this]() { applyZoom(ZoomDirection::In); });
   QAction* zoomOutAction = zoomMenu->addAction(tr("Zoom out"));
   zoomOutAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+-")));
+  zoomOutAction->setProperty(kRepeats, true);
   connect(zoomOutAction, &QAction::triggered, this, [this]() { applyZoom(ZoomDirection::Out); });
   QAction* zoomResetAction = zoomMenu->addAction(tr("Reset zoom"));
   zoomResetAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
@@ -1440,6 +1450,13 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
   // above the letters.
   const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
   const bool noModifier = modifiers == Qt::NoModifier;
+  // Zoom goes in steps, so its keys can be held down. Not the remote's: one
+  // held a little long would choose again in the menu that the first choice
+  // led to.
+  if (noModifier && (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal))
+    return applyZoom(ZoomDirection::In);
+  if (noModifier && event->key() == Qt::Key_Minus) return applyZoom(ZoomDirection::Out);
+  if (event->isAutoRepeat()) return QMainWindow::keyPressEvent(event);
   // With Shift as well: that's how a French keyboard types digits.
   if ((noModifier || modifiers == Qt::ShiftModifier) && event->key() >= Qt::Key_0 && event->key() <= Qt::Key_9) {
     sendRemoteButton(vcd::RemoteButton::Number, event->key() - Qt::Key_0);
@@ -1468,9 +1485,6 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
     default:
       break;
   }
-  if (noModifier && (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal))
-    return applyZoom(ZoomDirection::In);
-  if (noModifier && event->key() == Qt::Key_Minus) return applyZoom(ZoomDirection::Out);
   QMainWindow::keyPressEvent(event);
 }
 
