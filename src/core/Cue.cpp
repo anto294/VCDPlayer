@@ -104,7 +104,7 @@ std::optional<std::string> findFile(const fs::path& dir, const std::string& file
 // Where a FILE directive's image is. The name is looked for as written
 // first. If there's no such file, it's typically a sheet made on Windows:
 // "DISC.BIN" also opens disc.bin there; it may carry the ripping machine's
-// absolute path ("C:\\rips\\disc.bin"), of which the bare file name counts,
+// absolute path ("C:\rips\disc.bin"), of which the bare file name counts,
 // next to the .cue itself; and an accented name may be in the system's code
 // page, Windows-1252 in Western Europe, rather than UTF-8. (Not converted
 // up front: on Unix a file's name can be those same bytes.)
