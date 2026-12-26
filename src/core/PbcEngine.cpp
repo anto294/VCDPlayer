@@ -444,13 +444,12 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
   }
   if (btn == RemoteButton::Next && d && d->nextOfs.kind == PsdOfs::Kind::Offset) {
     // Where the menus break off, the next video will do. But not in a menu,
-    // where there are others to choose; and the last one can be watched to
-    // its end.
-    const bool somethingToDo = canChoose() || (!itemOver_ && !neighborTrack(lastTrack_, true));
-    if (somethingToDo || listAt(d->nextOfs.byteOffset)) {
+    // where there are others to choose, nor if the disc is about to go on by
+    // itself; and the last one can be watched to its end.
+    const bool lastOne = sinkInUse_ && !itemOver_ && !neighborTrack(lastTrack_, true);
+    if (canChoose() || wait_ || lastOne || listAt(d->nextOfs.byteOffset)) {
       goToChosen(d->nextOfs.byteOffset);
     } else {
-      cancelWait();
       paused_ = false;
       goOnWithoutMenus();
     }

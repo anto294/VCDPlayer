@@ -910,6 +910,37 @@ TEST(videos_go_on_where_the_menus_break_off) {
   }
 }
 
+TEST(next_leaves_it_to_a_disc_that_goes_on_by_itself) {
+  constexpr uint16_t kBroken = 0x7000;
+  PsdBuilder b;
+  b.selection(0, {.item = 40, .totime = 5, .timeout = PsdBuilder::slot(2), .next = kBroken});
+  b.playlist(1, {.items = {40, 3}, .wait = 5, .next = kBroken});
+  b.selection(2, {.item = 6, .choices = {PsdBuilder::slot(0)}});
+  for (const int slot : {0, 1}) {
+    Engine e(b, PsdBuilder::lot(PsdBuilder::slot(slot)));
+    e.engine.start();
+    e.engine.onEof();
+    CHECK(e.engine.isWaiting());
+    e.engine.onRemoteButton(RemoteButton::Next);
+    CHECK(e.engine.isWaiting());
+    e.host.fire(TimerId::Navigation);
+    CHECK_EQ(e.host.lastTrack(), slot == 0 ? 6 : 3);
+  }
+}
+
+TEST(next_from_a_damaged_list_that_shows_nothing) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {40}, .next = PsdBuilder::slot(1)});
+  b.playlist(1, {.items = {99}, .wait = 255, .next = 0x7000});  // 99 isn't on the disc
+  Engine e(b);
+  e.engine.start();
+  e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.stops, 1);
+  CHECK(e.engine.state().kind == Kind::Playing);  // it waits, for ever
+  e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK(e.engine.state().kind == Kind::End);
+}
+
 TEST(next_gets_past_damaged_menus) {
   constexpr uint16_t kBroken = 0x7000;
   // While it plays, and once it's over and only waits for a key.
