@@ -31,6 +31,9 @@ class IPlaybackSink {
   virtual void play() = 0;
   virtual void pause() = 0;
   virtual void stop() = 0;  // stop and unload the current item
+  // Whether the current item is a still picture. False while that isn't
+  // known yet.
+  virtual bool showsStill() const = 0;
 };
 
 // Abstracts the engine's one-shot timers. Each TimerId is independent;
@@ -89,6 +92,13 @@ class PbcEngine {
   // Call when the item being played is over (not when it's stopped or
   // replaced).
   void onEof(ItemEnd how = ItemEnd::Played);
+  // Call when an item that was over plays again: the user went back in it.
+  void onPlayingAgain();
+
+  // Whether the disc is about to go on by itself, after a wait of its own:
+  // between two pictures of a slide show, or before a menu times out. Pause
+  // holds the wait, and Play starts it over.
+  bool isWaiting() const { return wait_.has_value() && !waitHeld_; }
 
   State state() const;
 
@@ -117,6 +127,8 @@ class PbcEngine {
   // Notified (synchronously, on the same thread that calls
   // start()/onRemoteButton()/onEof()) on every state change.
   std::function<void(const State&)> onStateChanged;
+  // Likewise when isWaiting() may have changed.
+  std::function<void()> onWaitingChanged;
 
  private:
   void goTo(std::optional<int64_t> byteOffset);
@@ -126,8 +138,12 @@ class PbcEngine {
   void playNextPlaylistItem();
   // Playlist node: wait its delay, which follows every item, and go on.
   void waitAfterPlaylistItem();
-  // Selection node whose item finished playing: wait `totime`, then jump.
-  void startSelectionWait();
+  // Selection node whose item finished playing: wait `totime`, and extraMs
+  // before it, then jump.
+  void startSelectionWait(int64_t extraMs = 0);
+  // Does `then` after `ms`, unless something else happens first.
+  void startWait(int64_t ms, std::function<void()> then);
+  void cancelWait();
   void playPlainTrack(int trackNumber);
   // The closest video track after (or before) `trackNumber`, if any.
   std::optional<int> neighborTrack(int trackNumber, bool next) const;
@@ -139,9 +155,10 @@ class PbcEngine {
   void jumpImmediately(int64_t byteOffset);
   void notify();
   void load(const StreamRef& stream, double startSeconds = 0);
-  // Stops the item of the node before, if it's still playing: for a node
-  // that puts nothing in its place.
-  void stopLeftover();
+  // For a node with nothing of its own to show: a picture that's on screen,
+  // or the last one of a video, stays there; a video that's still playing
+  // doesn't.
+  void leaveOnlyPicture();
   bool isKnownStream(int64_t lba, int64_t sectors) const;
 
   VcdInfo info_;
@@ -155,8 +172,15 @@ class PbcEngine {
 
   std::optional<PsdDescriptor> currentDescriptor_;
   int64_t currentOffset_ = -1;       // PSD byte offset of currentDescriptor_
-  std::optional<StreamRef> loaded_;  // stream last handed to the sink
+  std::optional<StreamRef> loaded_;  // the current node's item, handed to the sink
   bool itemOver_ = false;            // it has come to its end, and at most its last picture is left
+  bool sinkInUse_ = false;           // the sink shows something, loaded_ or what a node before left
+  struct Wait {
+    int64_t ms;
+    std::function<void()> then;
+  };
+  std::optional<Wait> wait_;  // see isWaiting()
+  bool waitHeld_ = false;
   std::optional<int> plainTrack_;
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played

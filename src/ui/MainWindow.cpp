@@ -410,7 +410,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     currentDiscTitle_ = volumeId.isEmpty() ? tr("Disc") : volumeId;
     discState_ = static_cast<int>(vcd::PbcEngine::State::Kind::Loading);
     discHasPbc_ = pbcEnabled;
-    discUnreadable_ = false;
+    itemUnreadable_ = false;
     showDiscStatus();
     updateMpris();
   });
@@ -419,13 +419,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     discState_ = kind;
     choiceCount_ = choiceCount;
     firstChoice_ = firstChoice;
-    discUnreadable_ = false;
+    itemUnreadable_ = false;
     showDiscStatus();
     updateMpris();
   });
-  connect(session_, &DiscSession::discUnreadable, this, [this]() {
-    discUnreadable_ = true;
+  connect(session_, &DiscSession::itemUnreadable, this, [this]() {
+    itemUnreadable_ = true;
     showDiscStatus();
+  });
+  connect(session_, &DiscSession::waitingChanged, this, [this]() {
+    updateSleepInhibitor();
+    updateMpris();
   });
   connect(session_, &DiscSession::driveOpenFinished, this, &MainWindow::onDriveOpenFinished);
 
@@ -986,8 +990,10 @@ void MainWindow::openDiscPath(const QString& cuePath) {
 void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) { session_->sendRemoteButton(btn, number); }
 
 void MainWindow::togglePlayPause() {
-  const bool resume = session_->isIdle() || player_->getProperty("pause").toBool();
-  sendRemoteButton(resume ? vcd::RemoteButton::Play : vcd::RemoteButton::Pause);
+  // mpv pauses by itself at the end of an item, which isn't to say that the
+  // disc does.
+  const bool goingOn = session_->isWaiting() || !(session_->isIdle() || player_->getProperty("pause").toBool());
+  sendRemoteButton(goingOn ? vcd::RemoteButton::Pause : vcd::RemoteButton::Play);
 }
 
 void MainWindow::applyZoom(ZoomDirection direction) {
@@ -1303,14 +1309,20 @@ void MainWindow::showDiscStatus() {
       status = tr("Menu — choose %1–%2 with the number keys").arg(firstChoice_).arg(firstChoice_ + choiceCount_ - 1);
       break;
     case Kind::Stopped:
-      status = discUnreadable_ ? tr("Stopped: the disc can't be read") : tr("Stopped");
+      status = itemUnreadable_ ? tr("Stopped: the disc can't be read") : tr("Stopped");
       break;
     case Kind::Playing:
       status = tr("Playing");
       break;
   }
+  if (itemUnreadable_ &&
+      (discState_ == static_cast<int>(Kind::Menu) || discState_ == static_cast<int>(Kind::Playing))) {
+    status += QLatin1Char('\n') + tr("Its picture can't be read from the disc.");
+  }
   remote_->setDiscInfo(currentDiscTitle_, status);
 }
+
+void MainWindow::updateSleepInhibitor() { sleepInhibitor_->setActive(!playerIdle_ || session_->isWaiting()); }
 
 void MainWindow::updateWindowTitle() {
   const QString suffix = currentDiscName_.isEmpty() ? tr("No disc") : currentDiscName_;
@@ -1333,7 +1345,8 @@ void MainWindow::onMpvPropertyChanged(const QString& name, const QVariant& value
   } else if (name == "pause") {
     updateMpris();
   } else if (name == "core-idle") {
-    sleepInhibitor_->setActive(!value.toBool());
+    playerIdle_ = value.toBool();
+    updateSleepInhibitor();
   } else if (name == "volume") {
     remote_->setVolume(value.toInt());
     updateMpris();
@@ -1381,7 +1394,8 @@ void MainWindow::updateMpris() {
   const vcd::LoadedDisc* disc = session_->disc();
   QString status = QStringLiteral("Stopped");
   if (disc && (discState_ == static_cast<int>(Kind::Playing) || discState_ == static_cast<int>(Kind::Menu))) {
-    status = player_->getProperty("pause").toBool() ? QStringLiteral("Paused") : QStringLiteral("Playing");
+    const bool paused = player_->getProperty("pause").toBool() && !session_->isWaiting();
+    status = paused ? QStringLiteral("Paused") : QStringLiteral("Playing");
   }
   mpris_->setPlaybackStatus(status);
   mpris_->setMetadata(disc ? currentDiscTitle_ : QString(),

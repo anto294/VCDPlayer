@@ -56,37 +56,37 @@ Dettagli: %2</translation>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1317"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1328"/>
         <source>No disc</source>
         <translation>Nessun disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="414"/>
+        <location filename="../src/ui/MainWindow.cpp" line="410"/>
         <source>Disc</source>
         <translation>Disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1296"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1301"/>
         <source>PBC active · %1 chapters</source>
         <translation>PBC attivo · %1 capitoli</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1297"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1302"/>
         <source>Sequential playback · %1 chapters</source>
         <translation>Riproduzione sequenziale · %1 capitoli</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1301"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1306"/>
         <source>End of disc</source>
         <translation>Fine disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1307"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1312"/>
         <source>Stopped: the disc can&apos;t be read</source>
         <translation>Fermo: impossibile leggere il disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1310"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1315"/>
         <source>Playing</source>
         <translation>In riproduzione</translation>
     </message>
@@ -190,12 +190,12 @@ Dettagli: %2</translation>
         <translation>AMD CAS — solo nitidezza</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1304"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1309"/>
         <source>Menu — choose %1–%2 with the number keys</source>
         <translation>Menu — scegli %1–%2 con i tasti numerici</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1307"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1312"/>
         <source>Stopped</source>
         <translation>Fermo</translation>
     </message>
@@ -335,7 +335,7 @@ Dettagli: %2</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="685"/>
-        <location filename="../src/ui/MainWindow.cpp" line="1158"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1163"/>
         <source>GPU upscaling</source>
         <translation>Upscaling GPU</translation>
     </message>
@@ -386,9 +386,14 @@ Dettagli: %2</translation>
         <translation>Errore apertura disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1062"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1067"/>
         <source>Screenshot saved to %1</source>
         <translation>Schermata catturata in %1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1320"/>
+        <source>Its picture can&apos;t be read from the disc.</source>
+        <translation>Impossibile leggere la sua immagine dal disco.</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="704"/>
@@ -397,12 +402,12 @@ Dettagli: %2</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="707"/>
-        <location filename="../src/ui/MainWindow.cpp" line="1074"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1079"/>
         <source>About VCD Player</source>
         <translation>Informazioni su VCD Player</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1084"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1089"/>
         <source>Report an issue</source>
         <translation>Segnala un problema</translation>
     </message>
@@ -452,98 +457,98 @@ Dettagli: %2</translation>
         <translation>Riprendere da dove eri rimasto (%1)?</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1063"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1068"/>
         <source>No screenshot taken: there&apos;s no picture to save.</source>
         <translation>Nessuno screenshot: non c&apos;è un&apos;immagine da salvare.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1095"/>
-        <location filename="../src/ui/MainWindow.cpp" line="1134"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1100"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1139"/>
         <source>Disc information</source>
         <translation>Informazioni sul disco</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1095"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1100"/>
         <source>No disc is open.</source>
         <translation>Nessun disco aperto.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1105"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1110"/>
         <source>File</source>
         <translation>File</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1105"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1110"/>
         <source>Drive</source>
         <translation>Lettore</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1107"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1112"/>
         <source>Volume</source>
         <translation>Volume</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1109"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1114"/>
         <source>Album</source>
         <translation>Album</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1110"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1115"/>
         <source>%1 (disc %2 of %3)</source>
         <translation>%1 (disco %2 di %3)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1115"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1120"/>
         <source>Format</source>
         <translation>Formato</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1116"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1121"/>
         <source>Playback control (PBC)</source>
         <translation>Controllo di riproduzione (PBC)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1116"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1121"/>
         <source>Yes</source>
         <translation>Sì</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1116"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1121"/>
         <source>No</source>
         <translation>No</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1125"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1130"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1127"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1132"/>
         <source>Video tracks</source>
         <translation>Tracce video</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1127"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1132"/>
         <source>%1 (total %2)</source>
         <translation>%1 (totale %2)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1130"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1135"/>
         <source>Chapters</source>
         <translation>Capitoli</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1131"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1136"/>
         <source>Menu pictures and clips</source>
         <translation>Immagini e clip dei menu</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1145"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1150"/>
         <source>Restart required</source>
         <translation>Riavvio necessario</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1146"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1151"/>
         <source>The new rendering setting will take effect the next time VCD Player starts.</source>
         <translation>La nuova impostazione di rendering avrà effetto al prossimo avvio di VCD Player.</translation>
     </message>
@@ -558,22 +563,22 @@ Dettagli: %2</translation>
         <translation>Upscaling CPU (nitidezza, senza GPU)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1079"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1084"/>
         <source>&lt;p&gt;A native Video CD player with full PBC (Playback Control) menu support.&lt;/p&gt;&lt;p&gt;Built with Qt %1 and libmpv.&lt;/p&gt;&lt;p&gt;Experimental GPU upscaling uses third-party mpv shaders: Anime4K, FSRCNNX, RAVU and AMD FidelityFX FSR/CAS (MIT and LGPL-3.0 licensed; see shaders/README.md).&lt;/p&gt;</source>
         <translation>&lt;p&gt;Un lettore Video CD nativo con supporto completo ai menu PBC (Playback Control).&lt;/p&gt;&lt;p&gt;Realizzato con Qt %1 e libmpv.&lt;/p&gt;&lt;p&gt;L&apos;upscaling GPU sperimentale usa shader mpv di terze parti: Anime4K, FSRCNNX, RAVU e AMD FidelityFX FSR/CAS (licenze MIT e LGPL-3.0; vedi shaders/README.md).&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1159"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1164"/>
         <source>GPU upscaling only has an effect with the Hardware (GPU) rendering backend, which isn&apos;t active right now. Switch to it from Advanced &gt; Rendering and restart VCD Player.</source>
         <translation>L&apos;upscaling GPU ha effetto solo con il rendering Hardware (GPU), che al momento non è attivo. Passa a Hardware da Avanzate &gt; Rendering e riavvia VCD Player.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1188"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1193"/>
         <source>CPU upscaling</source>
         <translation>Upscaling CPU</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1189"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1194"/>
         <source>CPU upscaling only affects mpv&apos;s Software rendering path; the Hardware (GPU) backend is active right now, so this has no visible effect until you switch back to Software from Advanced &gt; Rendering.</source>
         <translation>L&apos;upscaling CPU ha effetto solo sul rendering Software di mpv; al momento è attivo il rendering Hardware (GPU), quindi non avrà alcun effetto visibile finché non torni a Software da Avanzate &gt; Rendering.</translation>
     </message>

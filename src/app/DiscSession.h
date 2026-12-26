@@ -58,6 +58,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   bool hasDisc() const { return pbc_ != nullptr; }
   // Stopped or at the end of the disc: Play restarts it rather than resuming.
   bool isIdle() const;
+  // Nothing plays, but the disc is about to go on (PbcEngine::isWaiting()).
+  bool isWaiting() const { return pbc_ && pbc_->isWaiting(); }
 
   // The open disc's parsed structure (nullptr if none): for the chapter
   // list and the Disc information dialog.
@@ -81,8 +83,12 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // The end of an openDrive(): ok, or a human-readable errorMessage. Both
   // false and empty if a later open superseded it.
   void driveOpenFinished(bool ok, QString errorMessage);
-  // Playback was given up, and stopped: nothing on the disc can be read.
-  void discUnreadable();
+  // isWaiting() may have changed.
+  void waitingChanged();
+  // The current item can't be read, and there's nothing else to go on to: a
+  // menu is left without its picture. After too many in a row playback is
+  // given up, and stopped.
+  void itemUnreadable();
 
  private:
   // vcd::IPlaybackSink
@@ -90,6 +96,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void play() override;
   void pause() override;
   void stop() override;
+  bool showsStill() const override;
 
   // vcd::ITimerHost
   void scheduleTimeout(vcd::TimerId id, int64_t ms, std::function<void()> cb) override;

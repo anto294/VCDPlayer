@@ -10,6 +10,9 @@ namespace vcd {
 namespace {
 
 constexpr int kPlayForever = -1;
+// What one play of a still picture lasts (MpvPlayer has mpv show it for as
+// long).
+constexpr int64_t kStillMs = 1000;
 
 // Where a selection node goes when nobody picks anything. Discs routinely
 // use nos=0 selection nodes with totime=0 as "play this, then go there", and
@@ -82,7 +85,7 @@ void PbcEngine::playPlainTrack(int trackNumber) {
 }
 
 void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
-  timerHost_->cancelTimeout(TimerId::Navigation);
+  cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
   if (!byteOffset) {
@@ -125,7 +128,7 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   selectionPlaysLeft_ = selectionPlays(d);
   notify();
   if (!playItemRef(d.item.ref)) {  // nothing to play: wait right away
-    stopLeftover();
+    leaveOnlyPicture();
     startSelectionWait();
   }
 }
@@ -139,7 +142,7 @@ void PbcEngine::playNextPlaylistItem() {
     // "Play nothing" is an item like the others, just its wait. Those that
     // can't be resolved are skipped, like a player would.
     if (item.kind == ItemRef::Kind::None && totimeToMs(d.delayTime).value_or(0) > 0) {
-      stopLeftover();
+      leaveOnlyPicture();
       waitAfterPlaylistItem();
       return;
     }
@@ -147,7 +150,7 @@ void PbcEngine::playNextPlaylistItem() {
 
   // Whole list played. With a wait of 255 it stays there until the user
   // does something.
-  stopLeftover();
+  if (!itemOver_) leaveOnlyPicture();
   if (totimeToMs(d.delayTime) && d.nextOfs.kind == PsdOfs::Kind::Offset) jumpImmediately(d.nextOfs.byteOffset);
 }
 
@@ -160,26 +163,46 @@ void PbcEngine::waitAfterPlaylistItem() {
     playNextPlaylistItem();
     return;
   }
-  timerHost_->scheduleTimeout(TimerId::Navigation, waitMs, [this]() {
-    immediateJumps_ = 0;
-    playNextPlaylistItem();
-  });
+  startWait(waitMs, [this]() { playNextPlaylistItem(); });
 }
 
-void PbcEngine::startSelectionWait() {
+void PbcEngine::startSelectionWait(int64_t extraMs) {
   if (!currentDescriptor_ || currentDescriptor_->type != PsdType::Selection) return;
   const PsdDescriptor& d = *currentDescriptor_;
-  const std::optional<int64_t> waitMs = totimeToMs(d.totime);
-  if (!waitMs) return;  // totime 255: wait for a choice indefinitely
+  const std::optional<int64_t> totimeMs = totimeToMs(d.totime);
+  if (!totimeMs) return;  // totime 255: wait for a choice indefinitely
 
   const std::optional<int64_t> target = timeoutTarget(d);
   if (!target) return;
   const int64_t offset = *target;
-  if (*waitMs == 0) {
+  const int64_t waitMs = *totimeMs + extraMs;
+  if (waitMs == 0) {
     jumpImmediately(offset);
   } else {
-    timerHost_->scheduleTimeout(TimerId::Navigation, *waitMs, [this, offset]() { goTo(offset); });
+    startWait(waitMs, [this, offset]() { goTo(offset); });
   }
+}
+
+void PbcEngine::startWait(int64_t ms, std::function<void()> then) {
+  wait_ = Wait{ms, std::move(then)};
+  waitHeld_ = false;
+  timerHost_->scheduleTimeout(TimerId::Navigation, ms, [this]() {
+    if (!wait_) return;
+    const std::function<void()> go = std::move(wait_->then);
+    wait_.reset();
+    immediateJumps_ = 0;  // time has passed: not a chain of jumps gone wild
+    if (onWaitingChanged) onWaitingChanged();
+    go();
+  });
+  if (onWaitingChanged) onWaitingChanged();
+}
+
+void PbcEngine::cancelWait() {
+  if (!wait_) return;
+  timerHost_->cancelTimeout(TimerId::Navigation);
+  wait_.reset();
+  waitHeld_ = false;
+  if (onWaitingChanged) onWaitingChanged();
 }
 
 void PbcEngine::jumpImmediately(int64_t byteOffset) {
@@ -227,6 +250,7 @@ bool PbcEngine::playItemRef(const ItemRef& itemRef) {
 }
 
 void PbcEngine::onEof(ItemEnd how) {
+  if (!loaded_) return;  // a picture left by a node before: not this one's
   itemOver_ = true;
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
@@ -241,29 +265,38 @@ void PbcEngine::onEof(ItemEnd how) {
   if (!currentDescriptor_) return;
   const PsdDescriptor& d = *currentDescriptor_;
   if (d.type == PsdType::Playlist) {
-    waitAfterPlaylistItem();
+    if (how == ItemEnd::Unplayable) {
+      playNextPlaylistItem();  // skipped, like the ones that can't be resolved
+    } else {
+      waitAfterPlaylistItem();
+    }
     return;
   }
   if (d.type == PsdType::Selection) {
     // Replay the item until its loop count runs out, then start waiting
     // (once: a stray EOF after that must not restart the item).
     if (selectionPlaysLeft_ == 0) return;
-    if (how != ItemEnd::Played) {
-      // A still picture is there already, and showing it again would only
-      // make it flicker; one that can't be read won't be the next time
-      // either. A menu that loops for ever just stays, open for a choice.
-      const bool forever = selectionPlaysLeft_ == kPlayForever;
-      selectionPlaysLeft_ = 0;
-      if (!forever) startSelectionWait();
+    if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
+    if (how == ItemEnd::Played && selectionPlaysLeft_ != 0) {
+      playItemRef(d.item.ref);
       return;
     }
-    if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
-    if (selectionPlaysLeft_ == 0) {
-      startSelectionWait();
-    } else {
-      playItemRef(d.item.ref);
-    }
+    // Nothing to replay: that was the last time, or it's a still picture,
+    // which is there already and would only flicker, or it can't be read, and
+    // won't be the next time either. The still's other plays take their time
+    // all the same; for ever, the menu just stays, open for a choice.
+    const int left = std::exchange(selectionPlaysLeft_, 0);
+    if (left != kPlayForever) startSelectionWait(how == ItemEnd::Still ? left * kStillMs : 0);
   }
+}
+
+void PbcEngine::onPlayingAgain() {
+  if (!loaded_ || !itemOver_) return;
+  itemOver_ = false;
+  if (!wait_) return;
+  // What was to follow, follows its next end.
+  cancelWait();
+  selectionPlaysLeft_ = 1;
 }
 
 void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
@@ -317,24 +350,32 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
   if (btn == RemoteButton::Play) {
     if (stopped_ || ended_) {
       start();
+    } else if (waitHeld_) {
+      startWait(wait_->ms, wait_->then);
     } else {
       sink_->play();
     }
     return;
   }
   if (btn == RemoteButton::Stop) {
-    timerHost_->cancelTimeout(TimerId::Navigation);
+    cancelWait();
     timerHost_->cancelTimeout(TimerId::DigitEntry);
     pendingNumber_ = -1;
     currentDescriptor_.reset();
     plainTrack_.reset();
     loaded_.reset();
     stopped_ = true;
+    sinkInUse_ = false;
     sink_->stop();
     notify();
     return;
   }
   if (btn == RemoteButton::Pause) {
+    if (isWaiting()) {
+      timerHost_->cancelTimeout(TimerId::Navigation);
+      waitHeld_ = true;
+      if (onWaitingChanged) onWaitingChanged();
+    }
     sink_->pause();
     return;
   }
@@ -356,7 +397,8 @@ void PbcEngine::end() {
   currentDescriptor_.reset();
   // The disc can end while an item is still playing (Next into an End
   // list, a corrupt offset): stop it, so End never has a video running.
-  if (loaded_) sink_->stop();
+  if (sinkInUse_) sink_->stop();
+  sinkInUse_ = false;
   loaded_.reset();
   notify();
 }
@@ -365,14 +407,17 @@ void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   immediateJumps_ = 0;  // something plays: any chain of empty nodes is over
   loaded_ = stream;
   itemOver_ = false;
+  sinkInUse_ = true;
   sink_->loadAndPlay(stream.lba, stream.sectorCount, startSeconds);
   sink_->play();
 }
 
-void PbcEngine::stopLeftover() {
-  if (!loaded_ || itemOver_) return;
+void PbcEngine::leaveOnlyPicture() {
+  if (loaded_ && !itemOver_ && !sink_->showsStill()) {
+    sinkInUse_ = false;
+    sink_->stop();
+  }
   loaded_.reset();
-  sink_->stop();
 }
 
 bool PbcEngine::isKnownStream(int64_t lba, int64_t sectors) const {
@@ -390,7 +435,7 @@ void PbcEngine::jumpToEntry(int entryIndex) {
   const EntriesEntry& entry = entriesFile_.entries[entryIndex];
   const auto it = trackStreams_.find(entry.track);
   if (it == trackStreams_.end()) return;
-  timerHost_->cancelTimeout(TimerId::Navigation);
+  cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
   ended_ = false;
@@ -451,7 +496,7 @@ bool PbcEngine::resume(const ResumePoint& p, double startSeconds) {
     }
   }
 
-  timerHost_->cancelTimeout(TimerId::Navigation);
+  cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
   ended_ = false;

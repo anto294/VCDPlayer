@@ -145,6 +145,8 @@ class MainWindow : public QMainWindow {
   void setRemoteVisible(bool visible);
   void updateOverlayPositions();
   void updateWindowTitle();
+  // Keeps the screen on while the disc plays, or is about to go on.
+  void updateSleepInhibitor();
   // Size, position and maximized state, for the next launch. In full screen
   // the ones from before it, saved on the way in, stay.
   void saveWindowGeometry();
@@ -163,7 +165,8 @@ class MainWindow : public QMainWindow {
   int choiceCount_ = 0;
   int firstChoice_ = 1;
   bool discHasPbc_ = false;
-  bool discUnreadable_ = false;  // playback was given up (DiscSession::discUnreadable())
+  bool itemUnreadable_ = false;  // see DiscSession::itemUnreadable()
+  bool playerIdle_ = true;       // mpv's core-idle
   VideoWidget* video_;
   RemotePanel* remote_;
   QScrollArea* remoteScroll_;  // holds remote_, so its height never sets the window's minimum

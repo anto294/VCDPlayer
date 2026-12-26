@@ -99,6 +99,8 @@ struct FakeHost : vcd::IPlaybackSink, vcd::ITimerHost {
   void play() override {}
   void pause() override {}
   void stop() override { stops++; }
+  bool still = false;
+  bool showsStill() const override { return still; }
   void scheduleTimeout(TimerId id, int64_t ms, std::function<void()> cb) override { timers[id] = {ms, std::move(cb)}; }
   void cancelTimeout(TimerId id) override { timers.erase(id); }
 
@@ -209,7 +211,13 @@ TEST(selection_does_not_replay_a_still_picture) {
       Engine e(b);
       e.engine.start();
       e.engine.onEof(how);
-      if (loop != 0) {  // so many times nothing is nothing: on to the wait (none here)
+      if (loop != 0) {
+        // The still stays for as long as its plays would have taken; what
+        // can't be read has no time of its own. Then the wait (0 here).
+        if (how == ItemEnd::Still) {
+          CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{1000} * (loop - 1));
+          e.host.fire(TimerId::Navigation);
+        }
         CHECK((e.host.loadedTracks == std::vector<int>{2, 3}));
         continue;
       }
@@ -309,6 +317,116 @@ TEST(what_plays_stops_for_a_node_with_nothing_to_show) {
   over.engine.onEof();
   CHECK(over.engine.state().kind == Kind::Menu);
   CHECK_EQ(over.host.stops, 0);
+
+  // A still picture stays too, over yet or not, and its end isn't the
+  // menu's own.
+  Engine quick(b);
+  quick.engine.start();
+  quick.host.still = true;
+  quick.engine.onRemoteButton(RemoteButton::Return);
+  CHECK_EQ(quick.host.stops, 0);
+  quick.engine.onEof(ItemEnd::Still);
+  CHECK(quick.engine.state().kind == Kind::Menu);
+  CHECK(!quick.host.has(TimerId::Navigation));
+  // It does go when the disc ends.
+  quick.engine.onRemoteButton(RemoteButton::Stop);
+  CHECK_EQ(quick.host.stops, 1);
+}
+
+TEST(playlist_skips_what_cannot_be_read) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3, 4}, .wait = 30, .next = PsdBuilder::slot(1)});
+  b.selection(1, {.item = 5, .choices = {PsdBuilder::slot(0)}});
+  Engine e(b);
+  e.engine.start();
+  e.engine.onEof(ItemEnd::Unplayable);  // not 30 seconds of black
+  CHECK_EQ(e.host.lastTrack(), 3);
+  e.engine.onEof(ItemEnd::Unplayable);
+  e.engine.onEof(ItemEnd::Unplayable);
+  CHECK_EQ(e.host.lastTrack(), 5);
+}
+
+TEST(pause_holds_a_wait) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3}, .wait = 10, .next = PsdBuilder::slot(0)});
+  Engine e(b);
+  int changes = 0;
+  e.engine.onWaitingChanged = [&]() { changes++; };
+  e.engine.start();
+  CHECK(!e.engine.isWaiting());
+  e.engine.onEof(ItemEnd::Still);
+  CHECK(e.engine.isWaiting());
+  CHECK_EQ(changes, 1);
+  e.engine.onRemoteButton(RemoteButton::Pause);  // to keep looking at the slide
+  CHECK(!e.engine.isWaiting());
+  CHECK(!e.host.has(TimerId::Navigation));
+  CHECK_EQ(changes, 2);
+  e.engine.onRemoteButton(RemoteButton::Play);
+  CHECK(e.engine.isWaiting());
+  CHECK_EQ(e.host.timers[TimerId::Navigation].ms, int64_t{10000});
+  e.host.fire(TimerId::Navigation);
+  CHECK(!e.engine.isWaiting());
+  CHECK_EQ(e.host.lastTrack(), 3);
+
+  // Held, then something else is chosen: the wait is gone for good.
+  e.engine.onEof(ItemEnd::Still);
+  e.engine.onRemoteButton(RemoteButton::Pause);
+  e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.lastTrack(), 2);
+  e.engine.onRemoteButton(RemoteButton::Play);
+  CHECK(!e.engine.isWaiting());
+}
+
+TEST(going_back_in_an_item_puts_off_what_follows_it) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3}, .wait = 5, .next = PsdBuilder::slot(1)});
+  b.selection(1, {.item = 4, .choices = {PsdBuilder::slot(0)}, .totime = 20, .timeout = PsdBuilder::slot(2)});
+  b.playlist(2, {.items = {5}});
+  Engine e(b);
+  e.engine.start();
+  e.engine.onPlayingAgain();  // nothing was over: no effect
+  e.engine.onEof();
+  CHECK(e.engine.isWaiting());
+  e.engine.onPlayingAgain();  // the user seeks back a minute
+  CHECK(!e.engine.isWaiting());
+  CHECK(!e.host.has(TimerId::Navigation));
+  e.engine.onEof();
+  e.host.fire(TimerId::Navigation);
+  CHECK_EQ(e.host.lastTrack(), 3);
+  e.engine.onEof();
+  e.host.fire(TimerId::Navigation);
+  CHECK_EQ(e.host.lastTrack(), 4);
+
+  // The same in a menu.
+  e.engine.onEof();
+  CHECK(e.engine.isWaiting());
+  e.engine.onPlayingAgain();
+  CHECK(!e.engine.isWaiting());
+  e.engine.onEof();
+  CHECK(e.engine.isWaiting());
+  e.host.fire(TimerId::Navigation);
+  CHECK_EQ(e.host.lastTrack(), 5);
+
+  // Played again, it doesn't stay behind a menu that shows nothing.
+  b.selection(1, {.item = 99, .choices = {PsdBuilder::slot(0)}});
+  Engine again(b);
+  again.engine.start();
+  again.engine.onEof();
+  again.engine.onPlayingAgain();
+  again.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(again.host.stops, 1);
+}
+
+TEST(idle_menu_with_nothing_to_show_does_not_end_the_disc) {
+  // Its picture and the list it times out to are both missing: lap after
+  // lap nothing loads, but time does pass.
+  PsdBuilder b;
+  b.selection(0, {.item = 98, .choices = {PsdBuilder::slot(0)}, .totime = 30, .timeout = PsdBuilder::slot(1)});
+  b.playlist(1, {.items = {99}, .wait = 2, .next = PsdBuilder::slot(0)});
+  Engine e(b);
+  e.engine.start();
+  for (int lap = 0; lap < 300; lap++) e.host.fire(TimerId::Navigation);
+  CHECK(e.engine.state().kind == Kind::Menu);
 }
 
 namespace {
