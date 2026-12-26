@@ -24,6 +24,7 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
     t->timer->setSingleShot(true);
     connect(t->timer, &QTimer::timeout, this, [this, t]() {
       if (!t->cb) return;
+      if (pbc_->canChoose()) failures_.menuOpen = true;
       const std::function<void()> cb = std::move(t->cb);
       t->cb = nullptr;
       cb();
@@ -296,16 +297,18 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // next item already (a timeout or a key press), and an earlier item's
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
+  checkDisc();  // it may be the disc that's gone
   constexpr int kMaxFailedItemsInARow = 16;
-  if (pbc_->canChoose()) {
-    // A menu can do without its picture, however many times it comes round,
-    // if only the disc is still there for its choices.
+  if (++failures_.inARow > kMaxFailedItemsInARow) {
+    // Nothing but failures, going round and round: enough of that. Unless
+    // there's a menu among them, which can come round as often as it likes:
+    // it's there to choose from, with or without its picture.
+    if (!failures_.menuOpen) {
+      giveUp();
+      return;
+    }
     failures_.inARow = 0;
-    checkDisc();
-  } else if (++failures_.inARow > kMaxFailedItemsInARow) {
-    // Nothing but failures, going round and round: enough of that.
-    giveUp();
-    return;
+    failures_.menuOpen = false;
   }
   pbc_->onEof(vcd::PbcEngine::ItemEnd::Unplayable);
   if (playlistEntryId == currentEntryId_ && pbc_->hasItem()) emit itemUnreadable();
@@ -317,12 +320,16 @@ void DiscSession::checkDisc() {
   failures_.discCheck = there;
   runInBackground(
       [there, disc = *disc_]() {
-        // More than one try: a drive may fail to read once, when it has just
-        // spun up or been stuck on a scratch.
+        // For 10 seconds, if there's no telling: a drive can be getting
+        // ready, or stuck on a scratch.
         constexpr int kPauseMs = 500;
-        for (int tries = 5; tries > 0 && !QThread::currentThread()->isInterruptionRequested(); tries--) {
-          *there = vcd::isStillThere(disc);
-          if (*there) return;
+        for (int tries = 20; tries > 0 && !QThread::currentThread()->isInterruptionRequested(); tries--) {
+          try {
+            *there = vcd::isStillThere(disc);
+            return;
+          } catch (const vcd::DiscError&) {
+            *there = false;
+          }
           QThread::msleep(kPauseMs);
         }
       },

@@ -144,7 +144,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // Items that mpv failed to open or play (see onMpvEndFile()), since one
   // that played or the user doing something.
   struct Failures {
-    int inARow = 0;                   // with no menu to choose from among them
+    int inARow = 0;
+    bool menuOpen = false;            // there was a menu to choose from in the meantime
     std::shared_ptr<bool> discCheck;  // checkDisc()'s answer, while it's awaited
   };
   Failures failures_;

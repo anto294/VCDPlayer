@@ -36,8 +36,10 @@ LoadedDisc loadDisc(const std::string& cuePath);
 // sector `image` holds must be a raw 2352-byte one.
 LoadedDisc loadDisc(Disc disc, DiscImage image);
 
-// Whether `disc` can still be read, and is still the one in its drive. Reads
-// a single sector to tell, one that was read to open it.
+// Whether `disc` is still there: its image, or itself in the drive, rather
+// than none or another one. Reads a single sector to tell, one that was read
+// to open it. Throws DiscError when a drive can't read it just now, so
+// there's no telling.
 bool isStillThere(const LoadedDisc& disc);
 
 }  // namespace vcd

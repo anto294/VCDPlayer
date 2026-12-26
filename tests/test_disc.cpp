@@ -318,6 +318,12 @@ TEST(disc_is_still_there) {
   CHECK(vcd::isStillThere(disc));
   drive.unreadable = {SyntheticVcd::kVideoIsoLba, SyntheticVcd::kVideoIsoLba + 1};  // scratched, but there
   CHECK(vcd::isStillThere(disc));
+  // No telling, for now.
+  drive.notReady = 1;
+  CHECK_DISC_ERROR(vcd::isStillThere(disc), DiscError::Code::DriveNotReady);
+  drive.unreadable.insert(16);
+  CHECK_DISC_ERROR(vcd::isStillThere(disc), DiscError::Code::DriveUnreadable);
+  drive.unreadable.clear();
   drive.disc.form1Payload(16)[813] ^= 1;  // another one of the same name, made at another time
   CHECK(!vcd::isStillThere(disc));
   drive.ejected = true;

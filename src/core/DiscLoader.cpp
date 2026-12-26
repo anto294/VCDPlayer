@@ -166,7 +166,8 @@ bool isStillThere(const LoadedDisc& disc) {
   try {
     CdxaReader reader = CdxaReader::open(disc.image);
     return readPvd(reader).sector == disc.volumeDescriptor;
-  } catch (const DiscError&) {
+  } catch (const DiscError& e) {
+    if (e.code() == DiscError::Code::DriveNotReady || e.code() == DiscError::Code::DriveUnreadable) throw;
     return false;
   }
 }
