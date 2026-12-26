@@ -40,6 +40,20 @@ jobs:
       windows: ${{ steps.set.outputs.windows }}
       linux: ${{ steps.set.outputs.linux }}
     steps:
+      # The program and its packages say what version they are: for a release,
+      # that has to be the tag's. Better to find out now than after building.
+      - uses: actions/checkout@v7
+        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Check the version against the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          number=$(sed -nE 's/^project\(VCDPlayer VERSION ([0-9.]+) .*/\1/p' CMakeLists.txt)
+          prerelease=$(sed -nE 's/^set\(VCDPLAYER_PRERELEASE "(.*)"\)/\1/p' CMakeLists.txt)
+          version="v$number${prerelease:+-$prerelease}"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::CMakeLists.txt says $version, the tag $GITHUB_REF_NAME"
+            exit 1
+          fi
       - id: set
         run: |
           windows='[{"arch":"x64","msystem":"UCRT64","os":"windows-2025"}]'
@@ -126,8 +140,10 @@ jobs:
             $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           }
           if (-not $iscc) { throw "ISCC.exe not found" }
-          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(VCDPlayer VERSION ([0-9.]+)').Matches[0].Groups[1].Value
-          & $iscc.FullName "/DAppVersion=$version" "/DArch=${{ matrix.arch }}" `
+          $number = (Select-String -Path CMakeLists.txt -Pattern 'project\(VCDPlayer VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $prerelease = (Select-String -Path CMakeLists.txt -Pattern 'set\(VCDPLAYER_PRERELEASE "(.*)"\)').Matches[0].Groups[1].Value
+          $version = if ($prerelease) { "$number-$prerelease" } else { $number }
+          & $iscc.FullName "/DAppVersion=$version" "/DAppNumber=$number" "/DArch=${{ matrix.arch }}" `
             "/DSourceDir=dist\VCDPlayer-windows-${{ matrix.arch }}-portable" `
             "/DOutputName=VCDPlayer-windows-${{ matrix.arch }}-setup" packaging\windows\VCDPlayer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

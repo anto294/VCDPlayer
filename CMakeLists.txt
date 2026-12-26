@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(VCDPlayer VERSION 1.2.0 LANGUAGES CXX)
+# What comes after the number until it's final ("beta.2"), else nothing. The
+# release's tag has to match: v1.2.0-beta.2 (build.yml sees to it).
+set(VCDPLAYER_PRERELEASE "beta.2")
+if(VCDPLAYER_PRERELEASE)
+    set(VCDPLAYER_FULL_VERSION "${PROJECT_VERSION}-${VCDPLAYER_PRERELEASE}")
+else()
+    set(VCDPLAYER_FULL_VERSION "${PROJECT_VERSION}")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -95,7 +103,7 @@ elseif(UNIX)
 endif()
 # Single source of the version number (project() above): shown in the
 # About dialog and set as QCoreApplication::applicationVersion().
-target_compile_definitions(VCDPlayer PRIVATE VCDPLAYER_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(VCDPlayer PRIVATE VCDPLAYER_VERSION="${VCDPLAYER_FULL_VERSION}")
 
 # libmpv lookup:
 # - Linux/macOS: a system libmpv (distro package, Homebrew, ...) is the
@@ -195,6 +203,8 @@ if(UNIX AND NOT APPLE)
     # dpkg-shlibdeps; the Qt platform plugins are loaded at runtime, so
     # shlibdeps can't see them and they're added by hand.
     set(CPACK_PACKAGE_NAME vcdplayer)
+    # "1.2.0~beta.2": to dpkg, what comes after a ~ is before 1.2.0.
+    string(REPLACE "-" "~" CPACK_DEBIAN_PACKAGE_VERSION "${VCDPLAYER_FULL_VERSION}")
     set(CPACK_PACKAGE_VENDOR anto294)
     set(CPACK_PACKAGE_CONTACT "anto294 <anto294@users.noreply.github.com>")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Video CD player with full PBC menu support")

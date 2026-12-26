@@ -1,13 +1,17 @@
 ; Inno Setup script for the Windows installer (built by CI, see
 ; .github/workflows/build.yml). Packs the same self-contained folder as the
 ; portable zip (ci/package-windows.sh). Defines passed on the command line:
-;   AppVersion  e.g. 1.1.0
+;   AppVersion  e.g. 1.2.0-beta.2
+;   AppNumber   the same without what isn't a number: 1.2.0
 ;   SourceDir   the portable folder, e.g. dist\VCDPlayer-windows-x64-portable
 ;   Arch        x64 or arm64
 ;   OutputName  installer file name without .exe
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
+#endif
+#ifndef AppNumber
+  #define AppNumber "0.0.0"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -20,6 +24,7 @@ AppId={{C894A054-7CD5-47BB-8A81-FC1593A1AD85}
 AppName=VCD Player
 AppVersion={#AppVersion}
 AppVerName=VCD Player {#AppVersion}
+VersionInfoVersion={#AppNumber}
 AppPublisher=anto294
 AppPublisherURL=https://github.com/anto294/VCDPlayer
 AppSupportURL=https://github.com/anto294/VCDPlayer/issues
