@@ -33,10 +33,20 @@ class SleepInhibitor : public QObject {
   void release();
 
   QTimer releaseDelay_;
+  bool active_ = false;  // as last told by setActive()
   bool held_ = false;
 #if defined(Q_OS_MACOS)
   uint32_t assertionId_ = 0;
 #elif !defined(Q_OS_WIN)
+  void acquireFromPortal();
+  // The answer to an Inhibit call: it's held from now on, unless it isn't
+  // wanted any more.
+  void onAcquired();
+
+  // These calls don't wait for the answer: a service that has to be started
+  // first, or doesn't work, would hold up the window for as long.
+  bool wanted_ = false;
+  bool asking_ = false;
   uint32_t screenSaverCookie_ = 0;  // org.freedesktop.ScreenSaver
   QString portalRequest_;           // XDG portal Inhibit request handle
 #endif

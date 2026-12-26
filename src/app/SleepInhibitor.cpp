@@ -9,7 +9,8 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
-#include <QDBusReply>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QVariantMap>
 #endif
 
@@ -18,7 +19,6 @@ namespace {
 constexpr int kReleaseDelayMs = 5000;
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-constexpr int kDBusTimeoutMs = 2000;
 const char* const kReason = "Playing a Video CD";
 #endif
 
@@ -33,10 +33,12 @@ SleepInhibitor::SleepInhibitor(QObject* parent) : QObject(parent) {
 SleepInhibitor::~SleepInhibitor() { release(); }
 
 void SleepInhibitor::setActive(bool active) {
+  if (active == active_) return;
+  active_ = active;
   if (active) {
     releaseDelay_.stop();
     if (!held_) acquire();
-  } else if (held_ && !releaseDelay_.isActive()) {
+  } else {
     releaseDelay_.start();
   }
 }
@@ -75,40 +77,59 @@ void SleepInhibitor::release() {
 #else
 
 void SleepInhibitor::acquire() {
-  QDBusConnection bus = QDBusConnection::sessionBus();
-  if (!bus.isConnected()) return;
-
+  wanted_ = true;
+  if (asking_ || !QDBusConnection::sessionBus().isConnected()) return;
+  asking_ = true;
   QDBusMessage call = QDBusMessage::createMethodCall(
       QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/org/freedesktop/ScreenSaver"),
       QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Inhibit"));
   call << QStringLiteral("VCD Player") << QString::fromLatin1(kReason);
-  const QDBusReply<uint> cookie = bus.call(call, QDBus::Block, kDBusTimeoutMs);
-  if (cookie.isValid()) {
+  auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+    watcher->deleteLater();
+    const QDBusPendingReply<uint> cookie = *watcher;
+    if (cookie.isError()) {
+      acquireFromPortal();
+      return;
+    }
     screenSaverCookie_ = cookie.value();
-    held_ = true;
-    return;
-  }
+    onAcquired();
+  });
+}
 
+void SleepInhibitor::acquireFromPortal() {
   // No ScreenSaver service (GNOME, sandboxes): the portal. flags 8 = idle.
-  call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.portal.Desktop"),
-                                        QStringLiteral("/org/freedesktop/portal/desktop"),
-                                        QStringLiteral("org.freedesktop.portal.Inhibit"), QStringLiteral("Inhibit"));
+  QDBusMessage call = QDBusMessage::createMethodCall(
+      QStringLiteral("org.freedesktop.portal.Desktop"), QStringLiteral("/org/freedesktop/portal/desktop"),
+      QStringLiteral("org.freedesktop.portal.Inhibit"), QStringLiteral("Inhibit"));
   call << QString() << uint{8} << QVariantMap{{QStringLiteral("reason"), QString::fromLatin1(kReason)}};
-  const QDBusReply<QDBusObjectPath> request = bus.call(call, QDBus::Block, kDBusTimeoutMs);
-  if (request.isValid()) {
+  auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+    watcher->deleteLater();
+    const QDBusPendingReply<QDBusObjectPath> request = *watcher;
+    if (request.isError()) {
+      asking_ = false;  // neither: it's asked again the next time something plays
+      return;
+    }
     portalRequest_ = request.value().path();
-    held_ = true;
-  }
+    onAcquired();
+  });
+}
+
+void SleepInhibitor::onAcquired() {
+  asking_ = false;
+  held_ = true;
+  if (!wanted_) release();
 }
 
 void SleepInhibitor::release() {
+  wanted_ = false;
   if (!held_) return;
   held_ = false;
   QDBusConnection bus = QDBusConnection::sessionBus();
   if (!portalRequest_.isEmpty()) {
-    bus.call(QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.portal.Desktop"), portalRequest_,
-                                            QStringLiteral("org.freedesktop.portal.Request"), QStringLiteral("Close")),
-             QDBus::Block, kDBusTimeoutMs);
+    bus.send(QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.portal.Desktop"), portalRequest_,
+                                            QStringLiteral("org.freedesktop.portal.Request"), QStringLiteral("Close")));
     portalRequest_.clear();
     return;
   }
@@ -116,7 +137,7 @@ void SleepInhibitor::release() {
       QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/org/freedesktop/ScreenSaver"),
       QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("UnInhibit"));
   call << screenSaverCookie_;
-  bus.call(call, QDBus::Block, kDBusTimeoutMs);
+  bus.send(call);
   screenSaverCookie_ = 0;
 }
 
