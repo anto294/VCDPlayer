@@ -75,7 +75,7 @@ class PbcEngine {
   bool pbcAvailable() const;
 
   // Starts playback from ListID 1 (standard entry point) if the disc has
-  // PBC, otherwise from track 2.
+  // PBC, otherwise from its first video track.
   void start();
 
   void onRemoteButton(RemoteButton btn, int number = 0);
@@ -122,6 +122,8 @@ class PbcEngine {
   // Selection node whose item finished playing: wait `totime`, then jump.
   void startSelectionWait();
   void playPlainTrack(int trackNumber);
+  // The closest video track after (or before) `trackNumber`, if any.
+  std::optional<int> neighborTrack(int trackNumber, bool next) const;
   void end();
   // Selects the menu choice numbered pendingNumber_, if it exists.
   void commitTypedNumber();

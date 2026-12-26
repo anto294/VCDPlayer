@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <iterator>
 #include <utility>
 
 namespace vcd {
@@ -29,8 +30,15 @@ void PbcEngine::start() {
   if (pbcAvailable()) {
     goTo(lotPsdByteOffset(lot_, 1, info_.offsetMultiplier));
   } else {
-    playPlainTrack(2);
+    // Track 2 normally, but a .cue can leave tracks out.
+    playPlainTrack(trackStreams_.empty() ? 0 : trackStreams_.begin()->first);
   }
+}
+
+std::optional<int> PbcEngine::neighborTrack(int trackNumber, bool next) const {
+  const auto it = next ? trackStreams_.upper_bound(trackNumber) : trackStreams_.lower_bound(trackNumber);
+  if (next) return it != trackStreams_.end() ? std::optional<int>(it->first) : std::nullopt;
+  return it != trackStreams_.begin() ? std::optional<int>(std::prev(it)->first) : std::nullopt;
 }
 
 void PbcEngine::playPlainTrack(int trackNumber) {
@@ -184,9 +192,8 @@ bool PbcEngine::playItemRef(const ItemRef& itemRef) {
 void PbcEngine::onEof() {
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
-    const int next = *plainTrack_ + 1;
-    if (trackStreams_.count(next)) {
-      playPlainTrack(next);
+    if (const std::optional<int> next = neighborTrack(*plainTrack_, true)) {
+      playPlainTrack(*next);
     } else {
       end();
     }
@@ -241,9 +248,8 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
       return;
     }
     // Prev on the first track restarts it; Next on the last does nothing.
-    const int target = *plainTrack_ + (btn == RemoteButton::Next ? 1 : -1);
-    if (trackStreams_.count(target)) {
-      playPlainTrack(target);
+    if (const std::optional<int> target = neighborTrack(*plainTrack_, btn == RemoteButton::Next)) {
+      playPlainTrack(*target);
     } else if (btn == RemoteButton::Prev) {
       playPlainTrack(*plainTrack_);
     }

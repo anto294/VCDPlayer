@@ -139,8 +139,11 @@ struct Engine {
 
 // A disc without PBC (no LOT/PSD): plays its tracks in order.
 struct PlainEngine {
+  explicit PlainEngine(std::map<int, vcd::StreamRef> videoTracks = tracks()) : tracks_(std::move(videoTracks)) {}
+
+  std::map<int, vcd::StreamRef> tracks_;
   FakeHost host;
-  PbcEngine engine{vcd::VcdInfo{}, entries(), {}, {}, tracks(), {}, &host, &host};
+  PbcEngine engine{vcd::VcdInfo{}, entries(), {}, {}, tracks_, {}, &host, &host};
 };
 
 using Kind = PbcEngine::State::Kind;
@@ -345,6 +348,28 @@ TEST(plain_disc_prev_after_the_end_plays_again) {
   CHECK_EQ(e.host.lastTrack(), 39);
   CHECK(e.engine.state().kind == Kind::Playing);
   CHECK(e.engine.resumePoint().has_value());
+}
+
+TEST(plain_disc_passes_over_missing_tracks) {
+  // A sheet can leave tracks out (multi_file_cue_missing_a_track_file_...).
+  std::map<int, vcd::StreamRef> some;
+  for (int n : {3, 4, 7}) some[n] = tracks().at(n);
+  PlainEngine e(some);
+  e.engine.start();
+  CHECK_EQ(e.host.lastTrack(), 3);
+  e.engine.onEof();
+  e.engine.onEof();
+  CHECK_EQ(e.host.lastTrack(), 7);
+  e.engine.onRemoteButton(RemoteButton::Prev);
+  CHECK_EQ(e.host.lastTrack(), 4);
+  e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.lastTrack(), 7);
+  e.engine.onEof();
+  CHECK(e.engine.state().kind == Kind::End);
+
+  PlainEngine none(std::map<int, vcd::StreamRef>{});
+  none.engine.start();
+  CHECK(none.engine.state().kind == Kind::End);
 }
 
 TEST(jump_to_entry_leaves_pbc_and_return_goes_back_to_menu) {
