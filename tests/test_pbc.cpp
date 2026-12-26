@@ -278,6 +278,20 @@ TEST(selection_with_nothing_to_choose_moves_on) {
   }
 }
 
+TEST(page_that_waits_for_next_keeps_playing) {
+  // Nothing to choose, but no time out either (255): with loop 0 its clip
+  // goes on until Next is pressed.
+  PsdBuilder b;
+  b.selection(0, {.item = 2, .totime = 255, .loop = 0, .next = PsdBuilder::slot(1)});
+  b.playlist(1, {.items = {3}});
+  Engine e(b);
+  e.engine.start();
+  for (int i = 0; i < 5; i++) e.engine.onEof();
+  CHECK((e.host.loadedTracks == std::vector<int>{2, 2, 2, 2, 2, 2}));
+  e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.lastTrack(), 3);
+}
+
 TEST(selection_loop_replays_item) {
   PsdBuilder b;
   b.selection(0, {.item = 2, .totime = 0, .loop = 2, .timeout = PsdBuilder::slot(1)});

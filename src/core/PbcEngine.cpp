@@ -35,12 +35,13 @@ std::optional<int64_t> timeoutTarget(const PsdDescriptor& d) {
 }
 
 // How many times a selection node's item plays: `loop`, low 7 bits, where 0
-// is for ever. That's for menus: a node with nothing to choose but somewhere
-// to go next would never get there.
+// is for ever. That's for menus: a node with nothing to choose, which goes on
+// by itself after a time, would never get there.
 int selectionPlays(const PsdDescriptor& d) {
   const int loop = static_cast<int>(static_cast<unsigned>(d.loop) & 0x7fu);
   if (loop > 0) return loop;
-  return !hasChoices(d) && timeoutTarget(d) ? 1 : kPlayForever;
+  const bool goesOn = totimeToMs(d.totime) && timeoutTarget(d);
+  return !hasChoices(d) && goesOn ? 1 : kPlayForever;
 }
 
 }  // namespace
