@@ -186,7 +186,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void checkDisc(bool toStart = false);
   struct DiscCheck {
     std::optional<vcd::DiscPresence> answer;  // none: there's no telling
-    bool toStart = false;                     // see isLookingForDisc()
+    std::atomic<bool> toStart{false};         // see isLookingForDisc()
     std::atomic<bool> dropped{false};         // it's of no use any more
   };
   std::shared_ptr<DiscCheck> discCheck_;  // the one going on, if any
