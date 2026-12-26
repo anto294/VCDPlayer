@@ -119,7 +119,7 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
 
   const std::optional<DirEntry> segmentDir = resolvePath(fsReader, pvd.root, "SEGMENT");
   if (segmentDir) {
-    static const std::regex kItemRe(R"(^ITEM(\d+)\.DAT$)", std::regex::icase);
+    static const std::regex kItemRe(R"(^ITEM(\d{1,9})\.DAT$)", std::regex::icase);
     for (const DirEntry& it : listDirectory(fsReader, segmentDir->lba, segmentDir->length)) {
       std::smatch m;
       if (!std::regex_match(it.name, m, kItemRe)) continue;

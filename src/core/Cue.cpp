@@ -1,6 +1,7 @@
 #include "Cue.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -20,7 +21,7 @@ int64_t msfToLba(int mm, int ss, int ff) { return (static_cast<int64_t>(mm) * 60
 namespace {
 
 int64_t parseMsf(const std::string& str) {
-  static const std::regex kMsfRe(R"(^\s*(\d+):(\d+):(\d+)\s*$)");
+  static const std::regex kMsfRe(R"(^\s*(\d{1,4}):(\d{1,2}):(\d{1,2})\s*$)");
   std::smatch m;
   if (!std::regex_match(str, m, kMsfRe)) {
     throw DiscError(DiscError::Code::CueInvalid, "Invalid MSF timecode: \"" + str + "\"");
@@ -30,7 +31,7 @@ int64_t parseMsf(const std::string& str) {
 
 int sectorSizeFromMode(const std::string& mode) {
   // "MODE2/2352", "MODE1/2352", "AUDIO", ...
-  static const std::regex kModeRe(R"(/(\d+)$)");
+  static const std::regex kModeRe(R"(/(\d{1,9})$)");
   std::smatch m;
   if (std::regex_search(mode, m, kModeRe)) return std::stoi(m[1]);
   return 2352;
@@ -62,6 +63,49 @@ std::string resolveBinPath(const fs::path& cueDir, const std::string& fileName) 
   return pathToUtf8(direct);  // not found: let the open fail with the name as written
 }
 
+bool isUtf8(const std::string& s) {
+  for (size_t i = 0; i < s.size(); i++) {
+    const auto lead = static_cast<unsigned char>(s[i]);
+    if (lead < 0x80) continue;
+    const size_t more = lead >= 0xC2 && lead <= 0xDF   ? 1
+                        : lead >= 0xE0 && lead <= 0xEF ? 2
+                        : lead >= 0xF0 && lead <= 0xF4 ? 3
+                                                       : 0;
+    if (more == 0 || i + more >= s.size()) return false;
+    for (size_t k = 1; k <= more; k++) {
+      const auto next = static_cast<unsigned char>(s[i + k]);
+      if (next < 0x80 || next > 0xBF) return false;
+    }
+    i += more;
+  }
+  return true;
+}
+
+std::string windows1252ToUtf8(const std::string& s) {
+  // 0x80-0x9F; from 0xA0 on, the code points are the byte values.
+  static constexpr std::array<char16_t, 32> kUpper = {0x20AC, 0x81,   0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+                                                      0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D,   0x017D, 0x8F,
+                                                      0x90,   0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+                                                      0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D,   0x017E, 0x0178};
+  std::string out;
+  for (const char ch : s) {
+    const auto byte = static_cast<unsigned char>(ch);
+    if (byte < 0x80) {
+      out += ch;
+      continue;
+    }
+    const unsigned c = byte < 0xA0 ? kUpper[byte - 0x80U] : byte;
+    if (c >= 0x800) {
+      out += static_cast<char>(0xE0U | (c >> 12U));
+      out += static_cast<char>(0x80U | ((c >> 6U) & 0x3FU));
+    } else {
+      out += static_cast<char>(0xC0U | (c >> 6U));
+    }
+    out += static_cast<char>(0x80U | (c & 0x3FU));
+  }
+  return out;
+}
+
 std::string trim(const std::string& s) {
   const auto start = s.find_first_not_of(" \t\r\n");
   if (start == std::string::npos) return "";
@@ -74,20 +118,29 @@ std::string trim(const std::string& s) {
 Disc parseCue(const std::string& cuePath) {
   std::ifstream in(pathFromUtf8(cuePath), std::ios::binary);
   if (!in) throw DiscError(DiscError::Code::CueUnreadable, "Unable to open .cue file: " + cuePath);
-  std::stringstream buf;
-  buf << in.rdbuf();
-  std::string text = buf.str();
+  // A sheet is a page of text. Anything big is another file, the .bin more
+  // likely than not: no need to read hundreds of MB to find that out.
+  constexpr size_t kMaxSheetBytes = size_t{1024} * 1024;
+  std::string text(kMaxSheetBytes + 1, '\0');
+  in.read(text.data(), static_cast<std::streamsize>(text.size()));
+  text.resize(static_cast<size_t>(in.gcount()));
+  if (text.size() > kMaxSheetBytes) {
+    throw DiscError(DiscError::Code::CueInvalid, "Too big to be a .cue file: " + cuePath);
+  }
   // Windows tools (Notepad, some rippers) save .cue files with a UTF-8 byte
   // order mark; left in, it sits in front of the first "FILE" keyword and
   // the whole sheet parses as if it had no FILE directive at all.
   if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);
+  // Others save them in the system's code page, Windows-1252 in Western
+  // Europe, where an accented .bin name isn't valid UTF-8.
+  if (!isUtf8(text)) text = windows1252ToUtf8(text);
 
   // The file name is quoted when it has spaces, and may be left bare when
   // it hasn't (FILE DISC.BIN BINARY): group 1 or group 2 holds it.
   static const std::regex kFileRe(R"re(^FILE\s+(?:"([^"]+)"|(\S+))\s+(\S+))re", std::regex::icase);
-  static const std::regex kTrackRe(R"re(^TRACK\s+(\d+)\s+(\S+))re", std::regex::icase);
+  static const std::regex kTrackRe(R"re(^TRACK\s+(\d{1,3})\s+(\S+))re", std::regex::icase);
   static const std::regex kPregapRe(R"re(^PREGAP\s+(\S+))re", std::regex::icase);
-  static const std::regex kIndexRe(R"re(^INDEX\s+(\d+)\s+(\S+))re", std::regex::icase);
+  static const std::regex kIndexRe(R"re(^INDEX\s+(\d{1,3})\s+(\S+))re", std::regex::icase);
 
   Disc disc;
   disc.cuePath = cuePath;
@@ -97,7 +150,10 @@ Disc parseCue(const std::string& cuePath) {
   std::string rawLine;
   while (std::getline(lines, rawLine)) {
     const std::string line = trim(rawLine);
-    if (line.empty()) continue;
+    // Nor are there lines this long, which std::regex can run out of stack
+    // on.
+    constexpr size_t kMaxLine = 4096;
+    if (line.empty() || line.size() > kMaxLine) continue;
 
     std::smatch m;
     if (std::regex_search(line, m, kFileRe)) {

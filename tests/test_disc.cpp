@@ -146,6 +146,32 @@ TEST(cue_with_unquoted_file_name) {
   CHECK(sameFile(disc.files[0], dir.file("disc.bin")));
 }
 
+TEST(cue_in_a_windows_code_page) {
+  // "Città – 1.bin" in Windows-1252: 0xE0 and 0x96.
+  test::TempDir dir;
+  test::Image(20).save(dir.file("Citt\xC3\xA0 \xE2\x80\x93 1.bin"));
+  test::writeText(dir.file("d.cue"), "FILE \"Citt\xE0 \x96 1.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n");
+  CHECK_EQ(vcd::parseCue(dir.file("d.cue")).files.at(0), dir.file("Citt\xC3\xA0 \xE2\x80\x93 1.bin"));
+  // The same name in UTF-8 is left as it is.
+  test::writeText(dir.file("u.cue"),
+                  "FILE \"Citt\xC3\xA0 \xE2\x80\x93 1.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n");
+  CHECK_EQ(vcd::parseCue(dir.file("u.cue")).files.at(0), dir.file("Citt\xC3\xA0 \xE2\x80\x93 1.bin"));
+}
+
+TEST(what_is_not_a_cue_sheet) {
+  test::TempDir dir;
+  test::Image(600).save(dir.file("disc.bin"));  // 1.4 MB: the image opened instead of its sheet
+  CHECK_DISC_ERROR(vcd::parseCue(dir.file("disc.bin")), DiscError::Code::CueInvalid);
+  test::writeText(dir.file("long.cue"), "FILE " + std::string(1000000, 'x') + " BINARY\n");
+  CHECK_DISC_ERROR(vcd::parseCue(dir.file("long.cue")), DiscError::Code::CueInvalid);
+  for (const char* sheet : {"FILE \"x.bin\" BINARY\n TRACK 99999999999999999999 MODE2/2352\n INDEX 01 00:00:00\n",
+                            "FILE \"x.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 99999999999999999999 00:00:00\n",
+                            "FILE \"x.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 99999999999999999999:00:00\n"}) {
+    test::writeText(dir.file("big.cue"), sheet);
+    CHECK_DISC_ERROR(vcd::parseCue(dir.file("big.cue")), DiscError::Code::CueInvalid);
+  }
+}
+
 TEST(zero_padded_names) {
   SyntheticVcd source;
   std::memcpy(source.image.form1Payload(16) + 40, "ZEROS\0\0\0\0\0", 10);
