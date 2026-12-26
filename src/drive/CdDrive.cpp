@@ -13,10 +13,12 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 #include "Cdxa.h"
 #include "DiscError.h"
+#include "DrivePatience.h"
 
 #ifdef __APPLE__
 #include <IOKit/storage/IOCDMediaBSDClient.h>
@@ -83,6 +85,60 @@ bool isNotACd(const CdIo_t* p) {
   return profile >= CDIO_MMC_FEATURE_PROF_DVD_ROM && profile != CDIO_MMC_FEATURE_PROF_NON_CONFORM;
 }
 
+// Why the last command failed, by the drive's own account: its sense key,
+// and additional sense code and qualifier. All 0 if it gave none.
+struct Sense {
+  unsigned key = 0, asc = 0, ascq = 0;
+};
+Sense lastSense(const CdIo_t* p) {
+  Sense s;
+  cdio_mmc_request_sense_t* raw = nullptr;
+  const int size = mmc_last_cmd_sense(p, &raw);
+  if (raw && size > static_cast<int>(offsetof(cdio_mmc_request_sense_t, ascq))) {
+    s = Sense{raw->sense_key, raw->asc, raw->ascq};
+  }
+  cdio_free(raw);
+  return s;
+}
+
+DiscError::Code errorCode(const Sense& sense) {
+  if (sense.key != CDIO_MMC_SENSE_KEY_NOT_READY) return DiscError::Code::DriveUnreadable;
+  // "Medium not present", or else one of the several ways there are to say
+  // that it isn't ready: becoming so (04/01) for most, but also for no given
+  // reason (04/00), or because it has yet to be started.
+  return sense.asc == 0x3a ? DiscError::Code::NoDisc : DiscError::Code::DriveNotReady;
+}
+
+bool hasTableOfContents(const CdIo_t* p) {
+  const track_t count = cdio_get_num_tracks(p);
+  return cdio_get_first_track_num(p) != CDIO_INVALID_TRACK && count != CDIO_INVALID_TRACK && count != 0 &&
+         cdio_get_track_lsn(p, CDIO_CDROM_LEADOUT_TRACK) != CDIO_INVALID_LSN;
+}
+
+// The CD in a drive, to ask for its tracks. The disc may only just have been
+// put in, so the drive is waited for, like when it's read.
+CdioHandle openDisc(const std::string& device, const std::atomic<bool>* cancelled) {
+  DrivePatience patience;
+  while (true) {
+    CdioHandle p = openSource(device);
+    // Asked first, a drive answers at once. The table of contents would wait
+    // inside of the system, up to 20 seconds on Linux, deaf to `cancelled`.
+    mmc_test_unit_ready(p.get(), 0);
+    DiscError::Code why = errorCode(lastSense(p.get()));
+    if (why == DiscError::Code::DriveUnreadable) {  // it hasn't said that it isn't ready
+      if (isNotACd(p.get())) {
+        throw DiscError(DiscError::Code::NotVideoCd, "The disc in " + device + " isn't a CD (a DVD, perhaps).");
+      }
+      if (hasTableOfContents(p.get())) return p;
+      why = DiscError::Code::NoDisc;
+    }
+    if (!patience.has(why) || (cancelled && *cancelled)) {
+      throw DiscError(why, "No readable table of contents in " + device + ".");
+    }
+    std::this_thread::sleep_for(DrivePatience::kPause);
+  }
+}
+
 uint8_t toBcd(int64_t v) {
   const auto u = static_cast<unsigned>(v);
   return static_cast<uint8_t>(((u / 10U) << 4U) | (u % 10U));
@@ -123,7 +179,7 @@ class CdioSectorSource final : public SectorSource {
       // takes its time, and would again.)
       const auto answered = std::chrono::steady_clock::now();
       const auto justSaysSo = [&]() {
-        return lastSense().key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION &&
+        return senseNow().key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION &&
                std::chrono::steady_clock::now() - answered < std::chrono::seconds(1);
       };
       for (int retries = 3; !ok && retries > 0 && justSaysSo(); retries--) ok = readNow();
@@ -133,38 +189,16 @@ class CdioSectorSource final : public SectorSource {
   }
 
  private:
-  // Why the last command failed, by the drive's own account: its sense key,
-  // and additional sense code and qualifier. All 0 if it gave none.
-  struct Sense {
-    unsigned key = 0, asc = 0, ascq = 0;
-  };
-  Sense lastSense() const {
-    Sense s;
-#ifndef __APPLE__
-    cdio_mmc_request_sense_t* raw = nullptr;
-    const int size = mmc_last_cmd_sense(cdio_.get(), &raw);
-    if (raw && size > static_cast<int>(offsetof(cdio_mmc_request_sense_t, ascq))) {
-      s = Sense{raw->sense_key, raw->asc, raw->ascq};
-    }
-    cdio_free(raw);
-#endif
-    return s;
-  }
+  // There's none on macOS, where nothing is read through libcdio.
+  Sense senseNow() const { return cdio_ ? lastSense(cdio_.get()) : Sense{}; }
 
   [[noreturn]] void failRead(int64_t lba) const {
-    const Sense sense = lastSense();
-    DiscError::Code code = DiscError::Code::DriveUnreadable;
-    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY) {
-      // "Medium not present", or else one of the several ways there are to
-      // say that it isn't ready: becoming so (04/01) for most, but also for
-      // no given reason (04/00), or because it has yet to be started.
-      code = sense.asc == 0x3a ? DiscError::Code::NoDisc : DiscError::Code::DriveNotReady;
-    }
+    const Sense sense = senseNow();
     char reason[32] = "";
     if (sense.key != 0) {
       std::snprintf(reason, sizeof(reason), " (sense %X/%02X/%02X)", sense.key, sense.asc, sense.ascq);
     }
-    throw DiscError(code, "Read error at sector " + std::to_string(lba) + " of " + source_ + reason + ".");
+    throw DiscError(errorCode(sense), "Read error at sector " + std::to_string(lba) + " of " + source_ + reason + ".");
   }
 
   // One command for `n` whole sectors: sync, header, subheader, payload and
@@ -287,16 +321,10 @@ LoadedDisc loadDiscFromDrive(const std::string& device, const std::shared_ptr<co
   Disc disc;
   DiscImage image;
   {
-    const CdioHandle p = openSource(device);
-    if (isNotACd(p.get())) {
-      throw DiscError(DiscError::Code::NotVideoCd, "The disc in " + device + " isn't a CD (a DVD, perhaps).");
-    }
+    const CdioHandle p = openDisc(device, cancelled.get());
     const track_t first = cdio_get_first_track_num(p.get());
     const track_t count = cdio_get_num_tracks(p.get());
     const lsn_t leadout = cdio_get_track_lsn(p.get(), CDIO_CDROM_LEADOUT_TRACK);
-    if (first == CDIO_INVALID_TRACK || count == CDIO_INVALID_TRACK || count == 0 || leadout == CDIO_INVALID_LSN) {
-      throw DiscError(DiscError::Code::NoDisc, "No readable table of contents in " + device + ".");
-    }
     if (cdio_get_track_format(p.get(), first) == TRACK_FORMAT_AUDIO) {
       throw DiscError(DiscError::Code::NotVideoCd, "The disc in " + device + " is an audio CD.");
     }
