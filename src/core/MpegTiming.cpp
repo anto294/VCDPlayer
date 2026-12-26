@@ -18,16 +18,7 @@ constexpr double kScrHz = 90000.0;
 constexpr int64_t kMaxSectorsScanned = 600;
 constexpr int64_t kSectorsPerRead = 16;
 
-using Payloads = std::optional<std::vector<uint8_t>>;
-
-// The payloads of sectors [from, to], or nothing if one can't be read.
-Payloads tryRead(CdxaReader& reader, int64_t from, int64_t to) {
-  try {
-    return reader.readForm2Range(from, to - from + 1);
-  } catch (const std::exception&) {
-    return std::nullopt;
-  }
-}
+constexpr int kMaxReadErrors = 3;
 
 }  // namespace
 
@@ -53,23 +44,37 @@ std::optional<double> firstPackScr(const uint8_t* data, size_t size) {
   return std::nullopt;
 }
 
-std::optional<double> scrNear(CdxaReader& reader, const StreamRef& stream, int64_t lba, bool backward) {
+std::optional<std::vector<uint8_t>> ScrFinder::tryRead(int64_t from, int64_t to) {
+  if (readErrors_ >= kMaxReadErrors) return std::nullopt;
+  try {
+    return reader_.readForm2Range(from, to - from + 1);
+  } catch (const std::exception&) {
+    readErrors_++;
+    return std::nullopt;
+  }
+}
+
+std::optional<double> ScrFinder::near(const StreamRef& stream, int64_t lba, bool backward) {
   const int64_t first = stream.lba;
   const int64_t last = stream.lba + stream.sectorCount - 1;
   if (lba < first || lba > last) return std::nullopt;
   // Blocks of sectors, each read in disc order even when scanning backward:
   // stepping back one sector at a time costs a drive a turn of the disc for
-  // each, minutes in all for a disc of many tracks.
-  for (int64_t scanned = 0; scanned < kMaxSectorsScanned; scanned += kSectorsPerRead) {
-    const int64_t from = backward ? std::max(first, lba - scanned - kSectorsPerRead + 1) : lba + scanned;
-    const int64_t to = backward ? lba - scanned : std::min(last, from + kSectorsPerRead - 1);
+  // each, minutes in all for a disc of many tracks. Going forward, though,
+  // the first sector has it, normally: no need to risk a scratch further on.
+  for (int64_t scanned = 0; scanned < kMaxSectorsScanned;) {
+    const int64_t size = backward || scanned > 0 ? kSectorsPerRead : 1;
+    const int64_t from = backward ? std::max(first, lba - scanned - size + 1) : lba + scanned;
+    const int64_t to = backward ? lba - scanned : std::min(last, from + size - 1);
     if (from > to) break;
-    const Payloads block = tryRead(reader, from, to);
+    scanned += size;
+    const auto block = tryRead(from, to);
+    if (!block && from == to) return std::nullopt;
     for (int64_t n = 0; n <= to - from; n++) {
       const int64_t sector = backward ? to - from - n : n;
       // With an unreadable sector somewhere in the block (a scratch), the
       // ones that come before it in the scan still count.
-      const Payloads alone = block ? std::nullopt : tryRead(reader, from + sector, from + sector);
+      const auto alone = block ? std::nullopt : tryRead(from + sector, from + sector);
       if (!block && !alone) return std::nullopt;
       const uint8_t* payload = block ? block->data() + sector * kForm2DataSize : alone->data();
       if (const std::optional<double> scr = firstPackScr(payload, kForm2DataSize)) return scr;

@@ -318,17 +318,39 @@ TEST(mpeg_time_behind_a_postgap_takes_few_reads) {
   test::FakeDrive drive(std::move(image));
   vcd::CdxaReader reader = vcd::CdxaReader::open(drive.image());
   const vcd::StreamRef stream{0, 400};
-  CHECK_EQ(vcd::scrNear(reader, stream, 399, true).value_or(-1), 0.0);
+  vcd::ScrFinder times(reader);
+  CHECK_EQ(times.near(stream, 399, true).value_or(-1), 0.0);
   CHECK(drive.reads <= 20);
-  CHECK_EQ(vcd::scrNear(reader, stream, 90).value_or(-1), 0.0);
-  CHECK(!vcd::scrNear(reader, stream, 101).has_value());       // nothing after it
-  CHECK(!vcd::scrNear(reader, stream, 99, true).has_value());  // nor before
-  CHECK(!vcd::scrNear(reader, stream, 400).has_value());       // outside the stream
+  CHECK_EQ(times.near(stream, 90).value_or(-1), 0.0);
+  CHECK(!times.near(stream, 101).has_value());       // nothing after it
+  CHECK(!times.near(stream, 99, true).has_value());  // nor before
+  CHECK(!times.near(stream, 400).has_value());       // outside the stream
 
   // A scratch near the timestamp doesn't hide it, one in the way does.
   drive.unreadable = {97, 105};
-  CHECK_EQ(vcd::scrNear(reader, stream, 98).value_or(-1), 0.0);
-  CHECK_EQ(vcd::scrNear(reader, stream, 102, true).value_or(-1), 0.0);
-  CHECK(!vcd::scrNear(reader, stream, 95).has_value());
-  CHECK(!vcd::scrNear(reader, stream, 110, true).has_value());
+  CHECK_EQ(vcd::ScrFinder(reader).near(stream, 98).value_or(-1), 0.0);
+  CHECK_EQ(vcd::ScrFinder(reader).near(stream, 102, true).value_or(-1), 0.0);
+  CHECK(!vcd::ScrFinder(reader).near(stream, 95).has_value());
+  CHECK(!vcd::ScrFinder(reader).near(stream, 110, true).has_value());
+}
+
+TEST(mpeg_times_are_not_worth_waiting_for_a_scratched_disc) {
+  // Chapters all over a disc, each with its timestamp and a scratch behind it.
+  test::Image image(400);
+  const uint8_t pack[] = {0, 0, 1, 0xBA, 0x21, 0, 1, 0, 1, 0, 0, 0};
+  test::FakeDrive drive(std::move(image));
+  for (int s = 0; s < 400; s += 20) {
+    std::memcpy(drive.disc.form1Payload(s), pack, sizeof(pack));
+    drive.unreadable.insert(s + 3);
+  }
+  vcd::CdxaReader reader = vcd::CdxaReader::open(drive.image());
+  const vcd::StreamRef stream{0, 400};
+  vcd::ScrFinder times(reader);
+  for (int s = 0; s < 400; s += 20) CHECK_EQ(times.near(stream, s).value_or(-1), 0.0);
+  CHECK_EQ(drive.failedReads, 0);  // the scratches were never in the way
+
+  // Now the chapters can't be read themselves. Seconds for each, on a drive.
+  for (int s = 0; s < 400; s += 20) drive.unreadable.insert(s);
+  for (int s = 0; s < 400; s += 20) CHECK(!times.near(stream, s).has_value());
+  CHECK_EQ(drive.failedReads, 3);
 }

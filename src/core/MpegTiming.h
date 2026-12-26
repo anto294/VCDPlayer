@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace vcd {
 
@@ -17,9 +18,24 @@ struct StreamRef;
 // SCR in seconds of the first MPEG-1 or MPEG-2 pack header in data.
 std::optional<double> firstPackScr(const uint8_t* data, size_t size);
 
-// SCR of the first pack header found scanning from sector `lba` towards
-// the end of `stream` (or, with backward, towards its start), looking at
-// a few sectors at most. Never throws: unreadable means unknown.
-std::optional<double> scrNear(CdxaReader& reader, const StreamRef& stream, int64_t lba, bool backward = false);
+// Finds the times above. They're worth having, but not a long wait: a drive
+// takes seconds over each sector it can't read, and after a few of those the
+// rest are left unknown.
+class ScrFinder {
+ public:
+  explicit ScrFinder(CdxaReader& reader) : reader_(reader) {}
+
+  // SCR of the first pack header found scanning from sector `lba` towards
+  // the end of `stream` (or, with backward, towards its start), looking at
+  // a few sectors at most. Never throws: unreadable means unknown.
+  std::optional<double> near(const StreamRef& stream, int64_t lba, bool backward = false);
+
+ private:
+  // The payloads of sectors [from, to], or nothing if one can't be read.
+  std::optional<std::vector<uint8_t>> tryRead(int64_t from, int64_t to);
+
+  CdxaReader& reader_;
+  int readErrors_ = 0;
+};
 
 }  // namespace vcd

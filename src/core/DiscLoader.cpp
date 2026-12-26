@@ -138,14 +138,15 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
 
   // Real playback times, from the MPEG timestamps: each track's length, and
   // where each chapter (ENTRIES.VCD entry) starts within its track.
+  ScrFinder times(fsReader);
   for (auto& [number, stream] : out.trackStreams) {
-    const std::optional<double> start = scrNear(fsReader, stream, stream.lba);
-    const std::optional<double> end = scrNear(fsReader, stream, stream.lba + stream.sectorCount - 1, true);
+    const std::optional<double> start = times.near(stream, stream.lba);
+    const std::optional<double> end = times.near(stream, stream.lba + stream.sectorCount - 1, true);
     if (start && end && *end > *start) stream.seconds = *end - *start;
     for (EntriesEntry& e : out.entriesFile.entries) {
       if (e.track != number || !start) continue;
       if (e.isoLba < stream.lba || e.isoLba >= stream.lba + stream.sectorCount) continue;
-      const std::optional<double> at = scrNear(fsReader, stream, e.isoLba);
+      const std::optional<double> at = e.isoLba == stream.lba ? start : times.near(stream, e.isoLba);
       if (at && *at >= *start) e.trackSeconds = *at - *start;
     }
   }
