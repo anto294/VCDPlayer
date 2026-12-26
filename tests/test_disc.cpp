@@ -332,13 +332,22 @@ TEST(what_can_be_read_of_a_scratched_file_counts) {
   for (int s = 0; s < 5; s++) CHECK_EQ(int{data[s * vcd::kForm1DataSize]}, s == 2 || s == 3 ? 0xff : 10 + s);
   CHECK_DISC_ERROR(reader.salvageForm1Range(12, 2, 0), DiscError::Code::DriveUnreadable);  // nothing at all
   CHECK_DISC_ERROR(reader.salvageForm1Range(12, 1, 0), DiscError::Code::DriveUnreadable);
-  // Seconds for each that can't be read: that has to end.
+  // Seconds for each that can't be read: that mustn't go on for minutes...
   for (int s = 12; s < 40; s++) drive.unreadable.insert(s);
   drive.failedReads = 0;
-  const std::vector<uint8_t> little = reader.salvageForm1Range(10, 30, 0xff);
-  for (int s = 0; s < 30; s++) CHECK_EQ(int{little[s * vcd::kForm1DataSize]}, s < 2 ? 10 + s : 0xff);
+  const std::vector<uint8_t> little = reader.salvageForm1Range(8, 32, 0xff);
+  for (int s = 0; s < 32; s++) CHECK_EQ(int{little[s * vcd::kForm1DataSize]}, s < 4 ? 8 + s : 0xff);
+  CHECK(drive.failedReads <= 9);
+  drive.failedReads = 0;
   CHECK_DISC_ERROR(reader.salvageForm1Range(12, 28, 0), DiscError::Code::DriveUnreadable);
-  CHECK(drive.failedReads <= 10);
+  CHECK(drive.failedReads <= 9);
+  // ...nor cost what comes after a few of them.
+  drive.unreadable = {2, 5, 8, 11, 14, 15};
+  const std::vector<uint8_t> most = reader.salvageForm1Range(0, 40, 0xff);
+  for (int s = 0; s < 40; s++) {
+    const bool lost = drive.unreadable.count(s) != 0 || s == 12 || (s >= 14 && s < 18);
+    CHECK_EQ(int{most[s * vcd::kForm1DataSize]}, lost ? 0xff : s);
+  }
   drive.ejected = true;  // not a scratch
   CHECK_DISC_ERROR(reader.salvageForm1Range(10, 5, 0), DiscError::Code::NoDisc);
 

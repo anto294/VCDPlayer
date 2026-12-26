@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -181,23 +182,29 @@ std::vector<uint8_t> CdxaReader::salvageForm1Range(int64_t lba, int64_t count, u
   } catch (const DiscError& e) {
     if (e.code() != DiscError::Code::DriveUnreadable || count <= 1) throw;
   }
-  // Each takes a drive seconds. This many, and it's too much of a wait: the
-  // rest is left out as well.
-  constexpr int kMaxReadErrors = 4;
+  // Each takes a drive seconds. After this many, some are passed over before
+  // the next try, and more each time: a scratched LOT.VCD, which is 32 of
+  // them, nearly always empty but for the first, isn't worth minutes.
+  constexpr int kTriedOneByOne = 4;
   std::vector<uint8_t> out(static_cast<size_t>(count) * kForm1DataSize, fill);
+  std::optional<DiscError> error;
   bool any = false;
   int errors = 0;
-  for (int64_t i = 0; i < count && errors < kMaxReadErrors; i++) {
+  int64_t skip = 1;
+  for (int64_t i = 0; i < count; i++) {
     try {
       const std::vector<uint8_t> sector = readForm1Range(lba + i, 1);
       std::copy(sector.begin(), sector.end(), out.begin() + i * kForm1DataSize);
       any = true;
     } catch (const DiscError& e) {
-      errors++;
-      const bool last = errors == kMaxReadErrors || i == count - 1;
-      if (e.code() != DiscError::Code::DriveUnreadable || (last && !any)) throw;
+      if (e.code() != DiscError::Code::DriveUnreadable) throw;
+      error = e;
+      if (++errors < kTriedOneByOne) continue;
+      i += skip;
+      skip = skip * 2 + 1;
     }
   }
+  if (!any && error) throw DiscError(*error);
   return out;
 }
 

@@ -113,8 +113,8 @@ class CdxaReader {
 
   // The same, with whole sectors of `fill` in place of those that a drive
   // can't read, for data that's of use in parts. After a few of those, also
-  // in place of all the rest. Throws if none can be read, or for any other
-  // reason than a scratch.
+  // in place of some that come after them. Throws if none can be read, or for
+  // any other reason than a scratch.
   std::vector<uint8_t> salvageForm1Range(int64_t lba, int64_t count, uint8_t fill);
 
   // Reads n consecutive sectors starting at lba and concatenates their
