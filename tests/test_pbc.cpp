@@ -933,6 +933,34 @@ TEST(next_goes_on_with_what_follows_anyway) {
   }
 }
 
+TEST(next_doesn_t_play_again_what_repeats) {
+  // Under Pause, the clip is to play again, or the list only stays there.
+  constexpr uint16_t kBroken = 0x7000;
+  PsdBuilder b;
+  b.selection(0, {.item = 5, .totime = 255, .loop = 2, .next = kBroken});
+  b.playlist(1, {.items = {5}, .wait = 255, .next = kBroken});
+  for (const int slot : {0, 1}) {
+    Engine e(b, PsdBuilder::lot(PsdBuilder::slot(slot)));
+    e.engine.start();
+    e.engine.onRemoteButton(RemoteButton::Pause);
+    e.engine.onEof();
+    e.engine.onRemoteButton(RemoteButton::Next);
+    CHECK((e.host.loadedTracks == std::vector<int>{5, 6}));
+  }
+}
+
+TEST(next_lets_the_last_video_play_after_going_back_in_it) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {40}, .wait = 5, .next = 0x7000});
+  Engine e(b);
+  e.engine.start();
+  e.engine.onEof();
+  e.engine.onPlayingAgain();
+  e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.stops, 0);
+  CHECK(e.engine.state().kind == Kind::Playing);
+}
+
 TEST(next_from_a_damaged_list_that_shows_nothing) {
   PsdBuilder b;
   b.playlist(0, {.items = {40}, .next = PsdBuilder::slot(1)});

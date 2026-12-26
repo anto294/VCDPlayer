@@ -158,6 +158,10 @@ class PbcEngine {
   // Where the menus break off, the disc needn't: plays the videos after the
   // last one played, as on a disc without menus.
   void goOnWithoutMenus();
+  // Next, where the list it leads to is damaged: on to what the current one
+  // goes on with by itself, or else to the next video. If there's none, the
+  // last one can still be watched to its end.
+  void nextWithoutList();
   // Returns false if the item can't be played (none, unknown, unresolved).
   bool playItemRef(const ItemRef& ref);
   // Playlist node: play its next item, or once all are done go to nextOfs.

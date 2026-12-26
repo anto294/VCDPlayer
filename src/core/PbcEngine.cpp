@@ -443,21 +443,10 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Next && d && d->nextOfs.kind == PsdOfs::Kind::Offset) {
-    // Where the menus break off, what follows anyway will do, if the disc is
-    // only waiting to go on, or else the next video. But not in a menu, where
-    // there are others to choose; and the last video can be watched to its
-    // end.
-    const bool lastOne = sinkInUse_ && !itemOver_ && !neighborTrack(lastTrack_, true);
     if (canChoose() || listAt(d->nextOfs.byteOffset)) {
       goToChosen(d->nextOfs.byteOffset);
-    } else if (wait_) {
-      const std::function<void()> goOn = wait_->then;
-      cancelWait();
-      paused_ = false;
-      goOn();
-    } else if (!lastOne) {
-      paused_ = false;
-      goOnWithoutMenus();
+    } else {
+      nextWithoutList();
     }
     return;
   }
@@ -499,6 +488,24 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     if (isWaiting()) suspendWait(Wait::State::Held);
     sink_->pause();
     return;
+  }
+}
+
+void PbcEngine::nextWithoutList() {
+  if (!currentDescriptor_) return;
+  const PsdDescriptor& d = *currentDescriptor_;
+  const bool itemsLeft = d.type == PsdType::Playlist && playlistIndex_ + 1 < static_cast<int>(d.items.size());
+  const std::optional<int64_t> target = d.type == PsdType::Selection ? timeoutTarget(d) : std::nullopt;
+  if (itemsLeft) {
+    cancelWait();
+    paused_ = false;
+    playNextPlaylistItem();
+  } else if (target && listAt(*target)) {
+    goToChosen(*target);
+  } else if (neighborTrack(lastTrack_, true) || !sinkInUse_ || itemOver_) {
+    cancelWait();
+    paused_ = false;
+    goOnWithoutMenus();
   }
 }
 
