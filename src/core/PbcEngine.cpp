@@ -90,6 +90,7 @@ void PbcEngine::playPlainTrack(int trackNumber) {
   // Prev after the last track has ended (End keeps plainTrack_) plays
   // again: the disc is no longer over.
   ended_ = false;
+  cancelWait();
   plainTrack_ = trackNumber;
   load(it->second);
   notify();
@@ -344,7 +345,7 @@ void PbcEngine::selectionItemOver(ItemEnd how) {
   if (!currentDescriptor_ || selectionPlaysLeft_ == 0) return;
   if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
   if (how == ItemEnd::Played && selectionPlaysLeft_ != 0) {
-    playItemRef(currentDescriptor_->item.ref);
+    goOn([this]() { playItemRef(currentDescriptor_->item.ref); });
     return;
   }
   // Nothing to replay: that was the last time, or it's a still picture,

@@ -517,6 +517,42 @@ TEST(pause_holds_even_without_a_wait) {
   }
 }
 
+TEST(pause_holds_a_clip_that_repeats) {
+  for (const int loop : {0, 2}) {
+    PsdBuilder b;
+    b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(1)}, .loop = loop});
+    b.playlist(1, {.items = {3}});
+    Engine e(b);
+    e.engine.start();
+    e.engine.onRemoteButton(RemoteButton::Pause);
+    e.engine.onEof();
+    CHECK_EQ(e.host.loadedTracks.size(), size_t{1});
+    e.engine.onRemoteButton(RemoteButton::Play);
+    e.host.fire(TimerId::Navigation);
+    CHECK((e.host.loadedTracks == std::vector<int>{2, 2}));
+  }
+}
+
+TEST(what_an_item_left_to_do_is_dropped_with_it) {
+  // No menus. Track 2 is over under Pause, with track 3 to follow; or the
+  // user went back in it, and that's to follow its next end.
+  for (const bool wentBack : {false, true}) {
+    Engine e(PsdBuilder{}, {});
+    e.engine.start();
+    e.engine.onRemoteButton(RemoteButton::Pause);
+    e.engine.onEof();
+    if (wentBack) e.engine.onPlayingAgain();
+    e.engine.onRemoteButton(RemoteButton::Next);
+    CHECK_EQ(e.host.lastTrack(), 3);
+    e.engine.onRemoteButton(RemoteButton::Pause);
+    e.engine.onRemoteButton(RemoteButton::Play);
+    CHECK(!e.host.has(TimerId::Navigation));
+    CHECK((e.host.loadedTracks == std::vector<int>{2, 3}));
+    e.engine.onEof();
+    CHECK_EQ(e.host.lastTrack(), 4);
+  }
+}
+
 TEST(going_somewhere_under_pause_ends_it) {
   // A paused video, then Next to a list that starts with a pause of its own,
   // or Return to a menu with nothing to show: their waits must run.
