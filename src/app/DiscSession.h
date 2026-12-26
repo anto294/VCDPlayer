@@ -75,9 +75,11 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void jumpToChapter(int index);
   // Resume support (see PbcEngine::ResumePoint): the point is saved along
   // with mpv's time-pos, and handed back to resume() on a later open.
+  // After items that can't be read, it's the first of them.
   std::optional<vcd::PbcEngine::ResumePoint> resumePoint() const;
-  // Where the current item was to start, for one that mpv hasn't opened yet.
-  double itemStart() const { return itemStart_; }
+  // Where that item was to start, for one that mpv hasn't opened yet, or
+  // couldn't.
+  double itemStart() const { return failures_.inARow > 0 ? failures_.firstStart : itemStart_; }
   bool resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds);
 
  signals:
@@ -176,6 +178,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // that it did, or the user doing something.
   struct Failures {
     int inARow = 0;
+    std::optional<vcd::PbcEngine::ResumePoint> firstOne;  // see resumePoint() and itemStart()
+    double firstStart = 0;
     bool menuOpen = false;  // there was a menu to choose from in the meantime
   };
   Failures failures_;

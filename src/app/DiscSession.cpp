@@ -242,6 +242,7 @@ bool DiscSession::hasRested() const {
 }
 
 std::optional<vcd::PbcEngine::ResumePoint> DiscSession::resumePoint() const {
+  if (failures_.inARow > 0) return failures_.firstOne;
   return pbc_ ? pbc_->resumePoint() : std::nullopt;
 }
 
@@ -364,6 +365,10 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
   constexpr int kMaxFailedItemsInARow = 16;
+  if (failures_.inARow == 0) {
+    failures_.firstOne = pbc_->resumePoint();
+    failures_.firstStart = itemStart_;
+  }
   if (++failures_.inARow > kMaxFailedItemsInARow) {
     // Nothing but failures, going round and round: enough of that. Unless
     // there's a menu among them, which can come round as often as it likes:

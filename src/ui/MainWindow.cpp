@@ -40,6 +40,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -996,23 +997,23 @@ void MainWindow::saveResumePoint(bool unasked) {
   const vcd::LoadedDisc* disc = session_->disc();
   if (!disc) return;
   const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
-  const QVariant length = player_->getProperty("duration");
+  const QVariant length = player_->getProperty("duration");  // not for one that's damaged at its end
   const QVariant position = player_->getProperty("time-pos");
   // The disc hasn't started, while it's being asked whether to resume it, or
   // the video is still being opened, or looked through for where to go on,
   // which takes a drive some time: what was saved still holds.
-  const bool notYet = point && (!length.isValid() || !position.isValid());
+  const bool notYet = point && !position.isValid();
   if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || cutShort_ || (notYet && !unasked)) return;
 
   const double time = notYet ? session_->itemStart() : position.toDouble();
-  const double duration = length.toDouble();
+  const double duration = length.isValid() ? length.toDouble() : std::numeric_limits<double>::infinity();
   // Anything else (a menu, stopped, the end, a still, the first or last
   // moments of a video) means the disc was left on purpose: forget it. If
-  // it wasn't, any moment will do.
+  // it wasn't, any moment of a video will do.
   const bool inTheMiddle = duration >= kResumeMinDuration && time >= kResumeMargin && time <= duration - kResumeMargin;
   const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
-  if (point && (unasked ? isVideo(*disc, point->streamLba) : inTheMiddle)) {
+  if (point && (inTheMiddle || (unasked && isVideo(*disc, point->streamLba)))) {
     list.prepend(QVariantMap{
         {QStringLiteral("path"), path},
         {QStringLiteral("lba"), static_cast<qlonglong>(point->streamLba)},
@@ -1044,6 +1045,7 @@ bool MainWindow::offerResume(const QString& path) {
         QMessageBox::question(this, tr("Resume playback"), tr("Resume where you left off (%1)?").arg(formatTime(time)),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
     askingToResume_ = false;
+    if (resumeKey() != path) return true;  // another disc was opened meanwhile, and is on its way already
     const bool resumed = answer == QMessageBox::Yes && session_->resume(point, time);
     // Used up, unless it's where the disc is now: closing it saves a fresh
     // one, as soon as there is one (see saveResumePoint()).
@@ -1071,11 +1073,13 @@ void MainWindow::openDiscPath(const QString& cuePath) {
 }
 
 void MainWindow::startOver() {
-  if (askingToResume_) return;  // and Play was pressed again, outside of this window
   if (!cutShort_ || !offerResume(resumeKey())) session_->start();
 }
 
-void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) { session_->sendRemoteButton(btn, number); }
+void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) {
+  if (askingToResume_) return;  // the desktop's media keys still get here: the question comes first
+  session_->sendRemoteButton(btn, number);
+}
 
 void MainWindow::togglePlayPause() {
   // mpv pauses by itself at the end of an item, which isn't to say that the
