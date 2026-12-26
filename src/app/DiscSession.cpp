@@ -1,5 +1,6 @@
 #include "DiscSession.h"
 
+#include <QElapsedTimer>
 #include <QThread>
 #include <chrono>
 #include <memory>
@@ -324,7 +325,11 @@ void DiscSession::checkDisc() {
   runInBackground(
       [check, disc = *disc_]() {
         vcd::DrivePatience patience(std::chrono::seconds(10));  // a read error may be a passing one
-        while (!check->dropped) {
+        // Some answers in turn could go on for ever.
+        constexpr int kMaxSearchMs = 30000;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        while (!check->dropped && !elapsed.hasExpired(kMaxSearchMs)) {
           auto why = vcd::DiscError::Code::NoDisc;
           try {
             check->there = vcd::isStillThere(disc);

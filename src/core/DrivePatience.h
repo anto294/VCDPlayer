@@ -38,6 +38,7 @@ class DrivePatience {
     Clock::duration more{};
     if (lastError_) more = std::min<Clock::duration>(now - *lastError_, kLongAgo);
     lastError_ = now;
+    const bool refusedBefore = lastAnswer_ == DiscError::Code::NoDisc || lastAnswer_ == DiscError::Code::DriveNotReady;
     sameAnswer_ = why == lastAnswer_ ? sameAnswer_ + more : Clock::duration::zero();
     lastAnswer_ = why;
     switch (why) {
@@ -45,7 +46,7 @@ class DrivePatience {
         return sameAnswer_ < readErrors_;
       case DiscError::Code::NoDisc:
       case DiscError::Code::DriveNotReady:
-        refusing_ += more;
+        if (refusedBefore) refusing_ += more;  // or it was busy with a scratch until now
         return refusing_ < kGettingReady && (why != DiscError::Code::NoDisc || sameAnswer_ < kNoDisc);
       default:
         return false;
