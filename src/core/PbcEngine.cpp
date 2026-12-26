@@ -106,7 +106,7 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   plainTrack_.reset();
   PsdDescriptor d;
   try {
-    d = readPsdDescriptor(psd_, *byteOffset);
+    d = readPsdDescriptor(psd_, *byteOffset, info_.offsetMultiplier);
   } catch (const std::exception&) {
     // A corrupt PSD.VCD (offset past its end, truncated descriptor) can't
     // be navigated any further. goTo() runs from UI/timer callbacks, where
@@ -544,7 +544,7 @@ bool PbcEngine::resume(const ResumePoint& p, double startSeconds) {
   } else {
     if (!pbcAvailable() || p.psdOffset < 0) return false;
     try {
-      d = readPsdDescriptor(psd_, p.psdOffset);
+      d = readPsdDescriptor(psd_, p.psdOffset, info_.offsetMultiplier);
     } catch (const std::exception&) {
       return false;
     }

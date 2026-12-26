@@ -77,7 +77,7 @@ struct PsdOfs {
   int64_t byteOffset = 0;
 };
 
-PsdOfs psdOfs(uint16_t raw);
+PsdOfs psdOfs(uint16_t raw, int offsetMultiplier = 8);
 
 // Interprets the item id (2 bytes) according to the VCD 2.0 standard ranges.
 struct ItemRef {
@@ -129,8 +129,9 @@ struct PsdDescriptor {
 };
 
 // Reads a single PSD descriptor at the given byte offset (relative to the
-// start of PSD.VCD).
-PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOffset);
+// start of PSD.VCD). What it says about others comes in units of
+// `offsetMultiplier` bytes, like LOT.VCD's: 8, going by the standard.
+PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOffset, int offsetMultiplier = 8);
 
 // Whether list 1, which is where a disc starts, is a play list or a menu.
 bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);

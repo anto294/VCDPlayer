@@ -594,6 +594,29 @@ PsdBuilder twelveChoiceMenu() {
 
 }  // namespace
 
+TEST(offsets_in_another_unit) {
+  // Always 8 bytes, says the standard, but INFO.VCD says how many: for
+  // LOT.VCD and for what the descriptors say of each other alike. With 4,
+  // slot k is at k * 16.
+  const auto slot = [](int k) { return static_cast<uint16_t>(k * 16); };
+  PsdBuilder b;
+  b.selection(0, {.item = 2, .choices = {slot(2)}, .totime = 0, .timeout = slot(1)});
+  b.playlist(1, {.items = {3}, .next = slot(2)});
+  b.playlist(2, {.items = {4}});
+  FakeHost host;
+  vcd::VcdInfo info;
+  info.offsetMultiplier = 4;
+  PbcEngine engine(info, entries(), PsdBuilder::lot(slot(0)), b.psd, tracks(), {}, &host, &host);
+  engine.start();
+  engine.onRemoteButton(RemoteButton::Number, 1);
+  CHECK_EQ(host.lastTrack(), 4);
+  engine.start();
+  engine.onEof();
+  CHECK_EQ(host.lastTrack(), 3);
+  engine.onEof();
+  CHECK_EQ(host.lastTrack(), 4);
+}
+
 TEST(two_digit_menu_numbers) {
   Engine e(twelveChoiceMenu());
   e.engine.start();

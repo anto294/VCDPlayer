@@ -102,10 +102,10 @@ std::optional<int64_t> lotPsdByteOffset(const std::vector<uint8_t>& lot, int lis
   return static_cast<int64_t>(raw) * offsetMultiplier;
 }
 
-PsdOfs psdOfs(uint16_t raw) {
+PsdOfs psdOfs(uint16_t raw, int offsetMultiplier) {
   if (raw == 0xffff) return PsdOfs{PsdOfs::Kind::Disabled, 0};
   if (raw == 0xfffe || raw == 0xfffd) return PsdOfs{PsdOfs::Kind::MultiDefault, 0};
-  return PsdOfs{PsdOfs::Kind::Offset, static_cast<int64_t>(raw) * 8};
+  return PsdOfs{PsdOfs::Kind::Offset, static_cast<int64_t>(raw) * offsetMultiplier};
 }
 
 ItemRef decodeItemId(int itemId) {
@@ -128,12 +128,13 @@ ItemRef decodeItemId(int itemId) {
   return ref;
 }
 
-PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOffset) {
+PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOffset, int offsetMultiplier) {
   constexpr const char* kWhat = "VCD/PSD.VCD";
   // byteOffset comes from LOT.VCD or from another descriptor's prev/next/
   // return/choice field, so it's as untrusted as the bytes it points to.
   if (byteOffset < 0) throw DiscError(DiscError::Code::CorruptImage, "VCD/PSD.VCD: negative descriptor offset.");
   const size_t o = static_cast<size_t>(byteOffset);
+  const auto ofsAt = [&](size_t at) { return psdOfs(readU16BE(buf, at, kWhat), offsetMultiplier); };
   const uint8_t type = readU8(buf, o, kWhat);
   PsdDescriptor d;
   d.byteOffset = byteOffset;
@@ -142,9 +143,9 @@ PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOff
     const uint8_t noi = readU8(buf, o + 1, kWhat);
     d.type = PsdType::Playlist;
     d.listId = readU16BE(buf, o + 2, kWhat);
-    d.prevOfs = psdOfs(readU16BE(buf, o + 4, kWhat));
-    d.nextOfs = psdOfs(readU16BE(buf, o + 6, kWhat));
-    d.returnOfs = psdOfs(readU16BE(buf, o + 8, kWhat));
+    d.prevOfs = ofsAt(o + 4);
+    d.nextOfs = ofsAt(o + 6);
+    d.returnOfs = ofsAt(o + 8);
     d.playTime = readU16BE(buf, o + 0x0a, kWhat);
     d.delayTime = readU8(buf, o + 0x0c, kWhat);
     d.autoPauseTime = readU8(buf, o + 0x0d, kWhat);
@@ -164,18 +165,18 @@ PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOff
     d.flags = readU8(buf, o + 1, kWhat);
     d.bsn = readU8(buf, o + 3, kWhat);
     d.listId = readU16BE(buf, o + 4, kWhat);
-    d.prevOfs = psdOfs(readU16BE(buf, o + 6, kWhat));
-    d.nextOfs = psdOfs(readU16BE(buf, o + 8, kWhat));
-    d.returnOfs = psdOfs(readU16BE(buf, o + 0x0a, kWhat));
-    d.defaultOfs = psdOfs(readU16BE(buf, o + 0x0c, kWhat));
-    d.timeoutOfs = psdOfs(readU16BE(buf, o + 0x0e, kWhat));
+    d.prevOfs = ofsAt(o + 6);
+    d.nextOfs = ofsAt(o + 8);
+    d.returnOfs = ofsAt(o + 0x0a);
+    d.defaultOfs = ofsAt(o + 0x0c);
+    d.timeoutOfs = ofsAt(o + 0x0e);
     d.totime = readU8(buf, o + 0x10, kWhat);
     d.loop = readU8(buf, o + 0x11, kWhat);
     const int itemId = readU16BE(buf, o + 0x12, kWhat);
     d.item = PsdItem{itemId, decodeItemId(itemId)};
     d.choices.reserve(nos);
     for (int i = 0; i < nos; i++) {
-      d.choices.push_back(psdOfs(readU16BE(buf, o + 0x14 + static_cast<size_t>(i) * 2, kWhat)));
+      d.choices.push_back(ofsAt(o + 0x14 + static_cast<size_t>(i) * 2));
     }
     d.byteLength = 0x14 + static_cast<int64_t>(nos) * 2 + (d.extended ? 16 + 4 * nos : 0);
     return d;
@@ -200,7 +201,7 @@ bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& ps
   const std::optional<int64_t> offset = lotPsdByteOffset(lot, 1, offsetMultiplier);
   if (!offset) return false;
   try {
-    const PsdType type = readPsdDescriptor(psd, *offset).type;
+    const PsdType type = readPsdDescriptor(psd, *offset, offsetMultiplier).type;
     return type == PsdType::Playlist || type == PsdType::Selection;
   } catch (const DiscError&) {
     return false;
@@ -222,7 +223,7 @@ bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>&
     pending.pop_back();
     PsdDescriptor d;
     try {
-      d = readPsdDescriptor(psd, offset);
+      d = readPsdDescriptor(psd, offset, offsetMultiplier);
     } catch (const DiscError&) {
       continue;  // leads nowhere
     }
