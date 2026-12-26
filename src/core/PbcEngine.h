@@ -163,6 +163,8 @@ class PbcEngine {
   // Selection node whose item finished playing: wait `totime`, and extraMs
   // before it, then jump.
   void startSelectionWait(int64_t extraMs = 0);
+  // Leaves a selection node nobody has chosen from.
+  void timeOut(int64_t byteOffset);
   // Does `then` after `ms`, unless something else happens first. Under Pause,
   // the wait only starts with Play.
   void startWait(int64_t ms, std::function<void()> then);

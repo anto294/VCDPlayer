@@ -13,6 +13,8 @@ constexpr int kPlayForever = -1;
 // What one play of a still picture lasts (MpvPlayer has mpv show it for as
 // long).
 constexpr int64_t kStillMs = 1000;
+// How long a digit of a menu number waits for the next one.
+constexpr int64_t kDigitEntryMs = 1500;
 
 // Where a selection node goes when nobody picks anything. Discs routinely
 // use nos=0 selection nodes with totime=0 as "play this, then go there", and
@@ -192,10 +194,19 @@ void PbcEngine::startSelectionWait(int64_t extraMs) {
   if (!target) return;
   const int64_t offset = *target;
   const int64_t waitMs = *totimeMs + extraMs;
-  if (waitMs == 0) {
+  if (waitMs == 0 && pendingNumber_ < 0) {
     jumpImmediately(offset);
   } else {
-    startWait(waitMs, [this, offset]() { goTo(offset); });
+    startWait(waitMs, [this, offset]() { timeOut(offset); });
+  }
+}
+
+void PbcEngine::timeOut(int64_t byteOffset) {
+  if (pendingNumber_ < 0) {
+    goTo(byteOffset);
+  } else {
+    // A number is being typed, which may well be a choice: that comes first.
+    startWait(kDigitEntryMs, [this, byteOffset]() { timeOut(byteOffset); });
   }
 }
 
@@ -351,7 +362,6 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     // the number is committed as soon as no further digit could still
     // make a valid choice, otherwise after a short pause, like the
     // numeric entry of a hardware player.
-    constexpr int64_t kDigitEntryMs = 1500;
     const int lastChoice = d->bsn + static_cast<int>(d->choices.size()) - 1;
     pendingNumber_ = (pendingNumber_ < 0 ? 0 : pendingNumber_ * 10) + number;
     timerHost_->cancelTimeout(TimerId::DigitEntry);

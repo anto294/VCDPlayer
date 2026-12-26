@@ -606,6 +606,37 @@ TEST(single_digit_selected_after_pause) {
   CHECK_EQ(e.host.lastTrack(), 10);
 }
 
+TEST(menu_times_out_after_the_number_being_typed) {
+  // The time runs out, or its clip ends with no wait after it, just after a
+  // "1": a choice by itself, or only the start of one.
+  for (const int totime : {0, 5}) {
+    for (const int bsn : {1, 5}) {
+      PsdBuilder b;
+      PsdBuilder::Selection menu{.item = 2, .bsn = bsn, .totime = totime, .timeout = PsdBuilder::slot(2)};
+      menu.choices.assign(12, PsdBuilder::slot(1));
+      b.selection(0, menu);
+      b.playlist(1, {.items = {3}});
+      b.playlist(2, {.items = {4}});
+      Engine e(b);
+      e.engine.start();
+      if (totime != 0) e.engine.onEof();
+      e.engine.onRemoteButton(RemoteButton::Number, 1);
+      if (totime == 0) e.engine.onEof();
+      e.host.fire(TimerId::Navigation);
+      CHECK_EQ(e.host.lastTrack(), 2);
+      e.host.fire(TimerId::DigitEntry);
+      if (bsn == 1) {
+        CHECK_EQ(e.host.lastTrack(), 3);
+        CHECK(!e.host.has(TimerId::Navigation));
+      } else {
+        CHECK_EQ(e.host.lastTrack(), 2);
+        e.host.fire(TimerId::Navigation);
+        CHECK_EQ(e.host.lastTrack(), 4);
+      }
+    }
+  }
+}
+
 TEST(stop_then_play_restarts_disc) {
   PsdBuilder b;
   b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(1)}});
