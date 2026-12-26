@@ -132,6 +132,10 @@ struct PsdDescriptor {
 // start of PSD.VCD).
 PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOffset);
 
+// Whether any play list or menu of the disc, from LOT.VCD on, plays an
+// entry point, i.e. needs ENTRIES.VCD.
+bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);
+
 // Converts the VCD totime field (1 byte) to milliseconds. nullopt = no timeout.
 std::optional<int64_t> totimeToMs(int totime);
 

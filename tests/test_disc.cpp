@@ -282,9 +282,28 @@ TEST(disc_opens_without_its_chapters_and_menus) {
   CHECK(disc.psd.empty());
   CHECK_EQ(disc.trackStreams.count(2), size_t{1});
 
-  drive.unreadable = {22};  // only the chapters, which the menus refer to
+  // Only the chapters: the menus go too if a play list names one, here the
+  // third list of a chain that starts at the first menu.
+  drive.unreadable = {22};
+  uint8_t* psd = drive.disc.form1Payload(24);
+  test::putBe16(drive.disc.form1Payload(23) + 2, 0);  // LOT.VCD: list 1 is at 0
+  auto list = [&](int at, int item, int next) {
+    psd[at] = 0x10;  // a play list, of one item
+    psd[at + 1] = 1;
+    for (const int field : {4, 6, 8}) test::putBe16(psd + at + field, 0xffff);
+    if (next >= 0) test::putBe16(psd + at + 6, static_cast<uint16_t>(next / 8));
+    test::putBe16(psd + at + 14, static_cast<uint16_t>(item));
+  };
+  list(0, 2, 16);
+  list(16, 1000, 32);
+  list(32, 3, 0);  // and back
+  for (int id = 2; id <= 1023; id++) test::putBe16(drive.disc.form1Payload(23) + id * 2, 0xffff);
+  disc = vcd::loadDisc(tracks, drive.image());
+  CHECK(!disc.lot.empty() && !disc.psd.empty());
+  list(32, 100, 0);  // an entry point
   disc = vcd::loadDisc(tracks, drive.image());
   CHECK(disc.lot.empty() && disc.psd.empty());
+
   drive.unreadable = {24};  // only the menus
   disc = vcd::loadDisc(tracks, drive.image());
   CHECK_EQ(disc.entriesFile.entries.size(), size_t{2});

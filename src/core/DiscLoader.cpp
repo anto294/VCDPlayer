@@ -99,12 +99,16 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   out.info = parseInfoVcd(readWholeFile(fsReader, *infoEntry));
 
   // Chapters and menus are worth having, but the videos play without them.
-  // Menus only make sense with the chapters, which their play lists name.
   const std::optional<EntriesFile> entries = readEntries(fsReader, pvd.root);
   out.entriesFile = entries.value_or(EntriesFile{});
-  if (out.info.pbcEnabled && entries) {
+  if (out.info.pbcEnabled) {
     out.lot = readOptionalFile(fsReader, pvd.root, "VCD/LOT.VCD");
     out.psd = readOptionalFile(fsReader, pvd.root, "VCD/PSD.VCD");
+    // Menus whose choices lead to chapters are of no use without them.
+    if (!entries && psdUsesEntries(out.lot, out.psd, out.info.offsetMultiplier)) {
+      out.lot.clear();
+      out.psd.clear();
+    }
   }
 
   // Video tracks: MPEGAV/AVSEQnn.DAT (MUSICnn.DAT on Video CD 1.0 discs)

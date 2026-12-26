@@ -1,5 +1,6 @@
 #include "VcdMeta.h"
 
+#include <set>
 #include <stdexcept>
 
 #include "Cue.h"
@@ -193,6 +194,39 @@ PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOff
   d.rawType = type;
   d.byteLength = 1;
   return d;
+}
+
+bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier) {
+  std::vector<int64_t> pending;
+  std::set<int64_t> seen;
+  auto visit = [&](int64_t offset) {
+    if (seen.insert(offset).second) pending.push_back(offset);
+  };
+  const int listIds = static_cast<int>(lot.size() / 2);
+  for (int id = 1; id < listIds; id++) {
+    if (const std::optional<int64_t> offset = lotPsdByteOffset(lot, id, offsetMultiplier)) visit(*offset);
+  }
+  while (!pending.empty()) {
+    const int64_t offset = pending.back();
+    pending.pop_back();
+    PsdDescriptor d;
+    try {
+      d = readPsdDescriptor(psd, offset);
+    } catch (const DiscError&) {
+      continue;  // leads nowhere
+    }
+    if (d.item.ref.kind == ItemRef::Kind::Entry) return true;
+    for (const PsdItem& item : d.items) {
+      if (item.ref.kind == ItemRef::Kind::Entry) return true;
+    }
+    for (const PsdOfs& next : {d.prevOfs, d.nextOfs, d.returnOfs, d.defaultOfs, d.timeoutOfs}) {
+      if (next.kind == PsdOfs::Kind::Offset) visit(next.byteOffset);
+    }
+    for (const PsdOfs& next : d.choices) {
+      if (next.kind == PsdOfs::Kind::Offset) visit(next.byteOffset);
+    }
+  }
+  return false;
 }
 
 std::optional<int64_t> totimeToMs(int totime) {
