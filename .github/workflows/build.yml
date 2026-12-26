@@ -294,13 +294,13 @@ jobs:
           if-no-files-found: error
 
   macos:
-    # Build-only sanity check, not part of the release: README says macOS
+    # A sanity check, not part of the release: README says macOS
     # "should work but is untested" since Qt6 + mpv are both available via
     # Homebrew and CMakeLists.txt makes no Windows/Linux-only assumptions —
     # this job is what actually backs that claim instead of just asserting it.
-    name: macOS (build only)
+    name: macOS (build and tests only)
     # Floating label on purpose: this job only checks that the code still
-    # builds on current macOS + Homebrew, so following GitHub's newest image
+    # builds and works on current macOS + Homebrew, so following GitHub's newest image
     # is the point — and a pinned version (as macos-14 was) eventually gets
     # retired and the job stops running at all.
     runs-on: macos-latest
@@ -335,6 +335,9 @@ jobs:
 
       - name: Build
         run: cmake --build build
+
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
 
       - name: ccache stats
         run: ccache -s
