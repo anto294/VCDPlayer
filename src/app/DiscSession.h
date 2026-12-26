@@ -141,12 +141,10 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
 
   // mpv's playlist entry for the item loaded last (see onMpvEndFile()).
   int64_t currentEntryId_ = -1;
-  // Items in a row that mpv failed to open or play, and whether a menu has
-  // been there to choose from in the meantime (see onMpvEndFile()).
-  // Something that plays, or the user doing something, starts over.
+  // Items that mpv failed to open or play (see onMpvEndFile()), since one
+  // that played or the user doing something.
   struct Failures {
-    int inARow = 0;
-    bool openMenu = false;
+    int inARow = 0;                   // with no menu to choose from among them
     std::shared_ptr<bool> discCheck;  // checkDisc()'s answer, while it's awaited
   };
   Failures failures_;

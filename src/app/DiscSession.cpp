@@ -24,7 +24,6 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
     t->timer->setSingleShot(true);
     connect(t->timer, &QTimer::timeout, this, [this, t]() {
       if (!t->cb) return;
-      if (pbc_->isMenuWithWayOn()) failures_.openMenu = true;
       const std::function<void()> cb = std::move(t->cb);
       t->cb = nullptr;
       cb();
@@ -297,17 +296,15 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
   constexpr int kMaxFailedItemsInARow = 16;
-  if (++failures_.inARow > kMaxFailedItemsInARow) {
-    // Nothing but failures, going round and round: enough of that. Unless
-    // there's a menu in it, which can do without its picture: it's there to
-    // choose from until it times out, if only the disc is still there.
-    if (!failures_.openMenu) {
-      giveUp();
-      return;
-    }
+  if (pbc_->canChoose()) {
+    // A menu can do without its picture, however many times it comes round,
+    // if only the disc is still there for its choices.
     failures_.inARow = 0;
-    failures_.openMenu = false;
     checkDisc();
+  } else if (++failures_.inARow > kMaxFailedItemsInARow) {
+    // Nothing but failures, going round and round: enough of that.
+    giveUp();
+    return;
   }
   pbc_->onEof(vcd::PbcEngine::ItemEnd::Unplayable);
   if (playlistEntryId == currentEntryId_ && pbc_->hasItem()) emit itemUnreadable();
@@ -322,7 +319,7 @@ void DiscSession::checkDisc() {
         // More than one try: a drive may fail to read once, when it has just
         // spun up or been stuck on a scratch.
         constexpr int kPauseMs = 500;
-        for (int tries = 3; tries > 0 && !QThread::currentThread()->isInterruptionRequested(); tries--) {
+        for (int tries = 5; tries > 0 && !QThread::currentThread()->isInterruptionRequested(); tries--) {
           *there = vcd::isStillThere(disc);
           if (*there) return;
           QThread::msleep(kPauseMs);

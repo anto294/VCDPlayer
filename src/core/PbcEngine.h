@@ -98,9 +98,6 @@ class PbcEngine {
   // unplayable. A menu may have none, and be chosen from over what was on
   // screen before.
   bool hasItem() const { return loaded_.has_value(); }
-  // Whether the current node is a menu there's a way on from: a choice, or
-  // Next, Previous or Return.
-  bool isMenuWithWayOn() const;
   // Whether the current node is a menu with something to choose.
   bool canChoose() const;
 

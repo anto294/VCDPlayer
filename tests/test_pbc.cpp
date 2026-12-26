@@ -881,18 +881,3 @@ TEST(menu_with_every_choice_disabled) {
     }
   }
 }
-
-TEST(menu_with_a_way_on) {
-  PsdBuilder b;
-  b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(1)}});
-  b.selection(1, {.item = 2, .totime = 5, .timeout = PsdBuilder::slot(1), .next = PsdBuilder::slot(0)});
-  b.selection(2, {.item = 2, .totime = 5, .timeout = PsdBuilder::slot(2)});  // just goes round
-  b.playlist(3, {.items = {2}, .next = PsdBuilder::slot(0)});
-  const bool expected[] = {true, true, false, false};
-  for (int k = 0; k < 4; k++) {
-    Engine e(b, PsdBuilder::lot(PsdBuilder::slot(k)));
-    CHECK(!e.engine.isMenuWithWayOn());
-    e.engine.start();
-    CHECK_EQ(e.engine.isMenuWithWayOn(), expected[k]);
-  }
-}

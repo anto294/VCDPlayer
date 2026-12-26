@@ -578,14 +578,6 @@ bool PbcEngine::resume(const ResumePoint& p, double startSeconds) {
   return true;
 }
 
-bool PbcEngine::isMenuWithWayOn() const {
-  if (!currentDescriptor_ || currentDescriptor_->type != PsdType::Selection) return false;
-  const PsdDescriptor& d = *currentDescriptor_;
-  const auto leads = [](const PsdOfs& target) { return target.kind == PsdOfs::Kind::Offset; };
-  return leads(d.nextOfs) || leads(d.prevOfs) || leads(d.returnOfs) ||
-         std::any_of(d.choices.begin(), d.choices.end(), leads);
-}
-
 bool PbcEngine::canChoose() const {
   return currentDescriptor_ && currentDescriptor_->type == PsdType::Selection && hasChoices(*currentDescriptor_);
 }
