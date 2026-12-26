@@ -181,15 +181,21 @@ std::vector<uint8_t> CdxaReader::salvageForm1Range(int64_t lba, int64_t count, u
   } catch (const DiscError& e) {
     if (e.code() != DiscError::Code::DriveUnreadable || count <= 1) throw;
   }
+  // Each takes a drive seconds. This many, and it's too much of a wait: the
+  // rest is left out as well.
+  constexpr int kMaxReadErrors = 4;
   std::vector<uint8_t> out(static_cast<size_t>(count) * kForm1DataSize, fill);
   bool any = false;
-  for (int64_t i = 0; i < count; i++) {
+  int errors = 0;
+  for (int64_t i = 0; i < count && errors < kMaxReadErrors; i++) {
     try {
       const std::vector<uint8_t> sector = readForm1Range(lba + i, 1);
       std::copy(sector.begin(), sector.end(), out.begin() + i * kForm1DataSize);
       any = true;
     } catch (const DiscError& e) {
-      if (e.code() != DiscError::Code::DriveUnreadable || (!any && i == count - 1)) throw;
+      errors++;
+      const bool last = errors == kMaxReadErrors || i == count - 1;
+      if (e.code() != DiscError::Code::DriveUnreadable || (last && !any)) throw;
     }
   }
   return out;
