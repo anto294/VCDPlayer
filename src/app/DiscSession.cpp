@@ -274,9 +274,10 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   const bool over = player_->getProperty("eof-reached").toBool();
   if (over != value.toBool()) return;  // it changed again, which is on its way
   if (over) {
-    // Without timestamps its length may be unknown. Where it ended is not.
-    const bool still = showsStill() || (!player_->getProperty("duration").isValid() &&
-                                        player_->getProperty("time-pos").toDouble() < kStillSeconds);
+    // Or it ended where it started, whatever its length is said to be: with
+    // no timestamps, or two pictures in it (normal and high resolution), of
+    // which only one is shown.
+    const bool still = showsStill() || player_->getProperty("time-pos").toDouble() < kStillSeconds;
     pbc_->onEof(still ? vcd::PbcEngine::ItemEnd::Still : vcd::PbcEngine::ItemEnd::Played);
   } else {
     pbc_->onPlayingAgain();  // if it was over: a seek back
