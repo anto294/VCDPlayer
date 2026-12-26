@@ -94,7 +94,9 @@ const ImageRegion& CdxaReader::regionFor(int64_t lba) const {
     --it;
     if (lba < it->isoLba + it->count) return *it;
   }
-  throw DiscError(DiscError::Code::CorruptImage, "Read beyond the end of the .bin file (corrupt or truncated image).");
+  throw DiscError(DiscError::Code::CorruptImage,
+                  device_ ? "Read beyond the end of the disc (corrupt data on it)."
+                          : "Read beyond the end of the .bin file (corrupt or truncated image).");
 }
 
 void CdxaReader::checkRange(int64_t lba, int64_t count) const {
@@ -110,21 +112,28 @@ void CdxaReader::checkRange(int64_t lba, int64_t count) const {
   }
 }
 
-void CdxaReader::readSectorRaw(int64_t lba, uint8_t* out) {
-  const ImageRegion& r = regionFor(lba);
-  if (device_) {
-    device_->read(lba, 1, out);
-    return;
-  }
-  FILE* fp = files_.at(r.fileIndex);
-  if (fseek64(fp, (r.fileLba + (lba - r.isoLba)) * kSectorSize, SEEK_SET) != 0) {
-    throw DiscError(DiscError::Code::BinUnreadable, "Seek failed in .bin file.");
-  }
-  const size_t n = std::fread(out, 1, kSectorSize, fp);
-  if (n != static_cast<size_t>(kSectorSize)) {
-    throw DiscError(DiscError::Code::CorruptImage, "Incomplete read of CD-XA sector.");
+void CdxaReader::readRaw(int64_t lba, int64_t count, uint8_t* out) {
+  for (int64_t done = 0; done < count;) {
+    const ImageRegion& r = regionFor(lba + done);
+    const int64_t n = std::min(count - done, r.isoLba + r.count - (lba + done));
+    uint8_t* const at = out + done * kSectorSize;
+    if (device_) {
+      device_->read(lba + done, n, at);
+    } else {
+      FILE* fp = files_.at(r.fileIndex);
+      if (fseek64(fp, (r.fileLba + (lba + done - r.isoLba)) * kSectorSize, SEEK_SET) != 0) {
+        throw DiscError(DiscError::Code::BinUnreadable, "Seek failed in .bin file.");
+      }
+      const size_t want = static_cast<size_t>(n) * kSectorSize;
+      if (std::fread(at, 1, want, fp) != want) {
+        throw DiscError(DiscError::Code::CorruptImage, "Incomplete read in .bin file.");
+      }
+    }
+    done += n;
   }
 }
+
+void CdxaReader::readSectorRaw(int64_t lba, uint8_t* out) { readRaw(lba, 1, out); }
 
 Subheader CdxaReader::subheader(const uint8_t* sectorBuf) {
   const uint8_t submode = sectorBuf[18];
@@ -150,48 +159,24 @@ const uint8_t* CdxaReader::payload(const uint8_t* sectorBuf, int* outSize) {
   return sectorBuf + kForm1DataOffset;
 }
 
-std::vector<uint8_t> CdxaReader::readForm1Range(int64_t lba, int64_t count) {
+std::vector<uint8_t> CdxaReader::readPayloads(int64_t lba, int64_t count, int payloadSize) {
+  // Before the allocation, which a corrupt count could make huge.
   checkRange(lba, count);
-  std::vector<uint8_t> out(static_cast<size_t>(count) * kForm1DataSize);
-  std::vector<uint8_t> sector(kSectorSize);
+  std::vector<uint8_t> raw(static_cast<size_t>(count) * kSectorSize);
+  readRaw(lba, count, raw.data());
+  std::vector<uint8_t> out(static_cast<size_t>(count) * payloadSize);
   for (int64_t i = 0; i < count; i++) {
-    readSectorRaw(lba + i, sector.data());
-    std::memcpy(out.data() + i * kForm1DataSize, sector.data() + kForm1DataOffset, kForm1DataSize);
+    std::memcpy(out.data() + i * payloadSize, raw.data() + i * kSectorSize + kForm1DataOffset, payloadSize);
   }
   return out;
 }
 
-std::vector<uint8_t> CdxaReader::readForm2Range(int64_t lba, int64_t count) {
-  checkRange(lba, count);
-  if (count == 0) return {};
-  std::vector<uint8_t> raw(static_cast<size_t>(count) * kSectorSize);
-  int64_t done = 0;
-  while (done < count) {
-    // One read per run of sectors stored contiguously in the same file (a
-    // drive holds the whole disc in one run).
-    const ImageRegion& r = regionFor(lba + done);
-    const int64_t n = std::min(count - done, r.isoLba + r.count - (lba + done));
-    if (device_) {
-      device_->read(lba + done, n, raw.data() + done * kSectorSize);
-      done += n;
-      continue;
-    }
-    FILE* fp = files_.at(r.fileIndex);
-    if (fseek64(fp, (r.fileLba + (lba + done - r.isoLba)) * kSectorSize, SEEK_SET) != 0) {
-      throw DiscError(DiscError::Code::BinUnreadable, "Seek failed in .bin file.");
-    }
-    const size_t want = static_cast<size_t>(n) * kSectorSize;
-    if (std::fread(raw.data() + done * kSectorSize, 1, want, fp) != want) {
-      throw DiscError(DiscError::Code::CorruptImage, "Incomplete read in .bin file (readForm2Range).");
-    }
-    done += n;
-  }
+std::vector<uint8_t> CdxaReader::readForm1Range(int64_t lba, int64_t count) {
+  return readPayloads(lba, count, kForm1DataSize);
+}
 
-  std::vector<uint8_t> out(static_cast<size_t>(count) * kForm2DataSize);
-  for (int64_t i = 0; i < count; i++) {
-    std::memcpy(out.data() + i * kForm2DataSize, raw.data() + i * kSectorSize + kForm1DataOffset, kForm2DataSize);
-  }
-  return out;
+std::vector<uint8_t> CdxaReader::readForm2Range(int64_t lba, int64_t count) {
+  return readPayloads(lba, count, kForm2DataSize);
 }
 
 }  // namespace vcd

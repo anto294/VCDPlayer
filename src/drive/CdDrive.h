@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,16 +17,21 @@ struct DriveInfo {
   std::string model;   // vendor and model, empty if the drive won't say
 };
 
-// The drives of this computer, each once.
+// The drives of this computer, each once. It has to open them, which waits
+// for whatever a drive is busy with: seconds, when that's a scratch. Don't
+// call it on the UI thread.
 std::vector<DriveInfo> listDrives();
 
 // Reads the Video CD in `device`: its track list, then the same as
 // loadDisc() does for an image. The returned disc reads its sectors from
-// the drive (DiscImage::openDevice). Also takes anything else libcdio can
-// open as a disc, such as a .cue (that's how the tests reach this code).
-// Throws DiscError: NoDisc, DriveUnreadable, UnsupportedFormat (a DVD) or
-// NotVideoCd (an audio CD), besides what loadDisc() throws. Takes seconds
-// on a real drive (spin-up, seeks): don't call it on the UI thread.
-LoadedDisc loadDiscFromDrive(const std::string& device);
+// the drive (DiscImage::openDevice). Also takes a .cue, through libcdio's
+// own BIN/CUE driver (that's how the tests reach this code).
+// Throws DiscError: NoDisc, DriveUnreadable or NotVideoCd (an audio CD, a
+// DVD, ...), besides what loadDisc() throws. Takes seconds on a real drive
+// (spin-up, seeks): don't call it on the UI thread either. Setting
+// *cancelled from another thread makes it throw as soon as the command in
+// progress returns.
+LoadedDisc loadDiscFromDrive(const std::string& device,
+                             const std::shared_ptr<const std::atomic<bool>>& cancelled = nullptr);
 
 }  // namespace vcd

@@ -113,8 +113,7 @@ class CdxaReader {
 
   // Reads n consecutive sectors starting at lba and concatenates their
   // Form2 payload (2324B/sector, used by the MPEG-PS streams under
-  // MPEGAV/SEGMENT). One read per contiguous stored run, then
-  // de-interleaves the payloads.
+  // MPEGAV/SEGMENT).
   std::vector<uint8_t> readForm2Range(int64_t lba, int64_t count);
 
  private:
@@ -123,6 +122,13 @@ class CdxaReader {
 
   // Throws unless every sector of [lba, lba + count) is stored in the image.
   void checkRange(int64_t lba, int64_t count) const;
+
+  // Reads the raw sectors [lba, lba + count) into out, with one read per run
+  // of sectors stored contiguously. Throws if one can't be read.
+  void readRaw(int64_t lba, int64_t count, uint8_t* out);
+
+  // The first payloadSize bytes of each sector's payload, concatenated.
+  std::vector<uint8_t> readPayloads(int64_t lba, int64_t count, int payloadSize);
 
   std::vector<FILE*> files_;
   std::vector<ImageRegion> regions_;
