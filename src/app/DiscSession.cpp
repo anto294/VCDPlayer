@@ -22,8 +22,12 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
   for (PendingTimer* t : {&navigationTimer_, &digitEntryTimer_}) {
     t->timer = new QTimer(this);
     t->timer->setSingleShot(true);
-    connect(t->timer, &QTimer::timeout, this, [t]() {
+    connect(t->timer, &QTimer::timeout, this, [this, t]() {
       if (!t->cb) return;
+      // A menu that times out to itself over a picture that can't be read
+      // isn't a disc that can't: failures only count in a row, with no time
+      // between them.
+      failedItemsInARow_ = 0;
       const std::function<void()> cb = std::move(t->cb);
       t->cb = nullptr;
       cb();
