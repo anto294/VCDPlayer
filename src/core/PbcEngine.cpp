@@ -492,21 +492,13 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
 }
 
 void PbcEngine::nextWithoutList() {
-  if (!currentDescriptor_) return;
-  const PsdDescriptor& d = *currentDescriptor_;
-  const bool itemsLeft = d.type == PsdType::Playlist && playlistIndex_ + 1 < static_cast<int>(d.items.size());
-  const std::optional<int64_t> target = d.type == PsdType::Selection ? timeoutTarget(d) : std::nullopt;
-  if (itemsLeft) {
-    cancelWait();
-    paused_ = false;
-    playNextPlaylistItem();
-  } else if (target && listAt(*target)) {
-    goToChosen(*target);
-  } else if (neighborTrack(lastTrack_, true) || !sinkInUse_ || itemOver_) {
-    cancelWait();
-    paused_ = false;
-    goOnWithoutMenus();
-  }
+  // While something plays, or is to follow anyway, that's better than the
+  // disc's end.
+  const bool goesOn = wait_ || (sinkInUse_ && !itemOver_);
+  if (goesOn && !neighborTrack(lastTrack_, true)) return;
+  cancelWait();
+  paused_ = false;
+  goOnWithoutMenus();
 }
 
 void PbcEngine::commitTypedNumber() {
