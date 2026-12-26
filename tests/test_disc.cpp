@@ -451,26 +451,31 @@ TEST(disc_opens_without_its_chapters_and_menus) {
   CHECK_DISC_ERROR(vcd::loadDisc(tracks, drive.image()), DiscError::Code::DriveUnreadable);
 }
 
-TEST(disc_is_still_there) {
+TEST(looks_for_the_disc) {
+  using vcd::DiscPresence;
   test::FakeDrive drive(SyntheticVcd().wholeDisc());
   const vcd::LoadedDisc disc = vcd::loadDisc(vcd::Disc{}, drive.image());
-  CHECK(vcd::isStillThere(disc));
+  CHECK(vcd::lookForDisc(disc) == DiscPresence::Same);
   drive.unreadable = {SyntheticVcd::kVideoIsoLba, SyntheticVcd::kVideoIsoLba + 1};  // scratched, but there
-  CHECK(vcd::isStillThere(disc));
+  CHECK(vcd::lookForDisc(disc) == DiscPresence::Same);
   // No telling, for now.
   drive.notReady = 1;
-  CHECK_DISC_ERROR(vcd::isStillThere(disc), DiscError::Code::DriveNotReady);
+  CHECK_DISC_ERROR(vcd::lookForDisc(disc), DiscError::Code::DriveNotReady);
   drive.unreadable.insert(16);
-  CHECK_DISC_ERROR(vcd::isStillThere(disc), DiscError::Code::DriveUnreadable);
+  CHECK_DISC_ERROR(vcd::lookForDisc(disc), DiscError::Code::DriveUnreadable);
   drive.unreadable.clear();
   drive.disc.form1Payload(16)[813] ^= 1;  // another one of the same name, made at another time
-  CHECK(!vcd::isStillThere(disc));
+  CHECK(vcd::lookForDisc(disc) == DiscPresence::Another);
+  std::memset(drive.disc.form1Payload(16), 0, 2048);  // an audio CD
+  CHECK(vcd::lookForDisc(disc) == DiscPresence::Another);
   drive.ejected = true;
-  CHECK(!vcd::isStillThere(disc));
+  CHECK(vcd::lookForDisc(disc) == DiscPresence::Gone);
 
   test::TempDir dir;
   const vcd::LoadedDisc image = vcd::loadDisc(SyntheticVcd().saveSingle(dir));
-  CHECK(vcd::isStillThere(image));
+  CHECK(vcd::lookForDisc(image) == DiscPresence::Same);
+  test::Image(300).save(dir.file("disc.bin"));  // nothing that was open any more
+  CHECK(vcd::lookForDisc(image) == DiscPresence::Gone);
   std::filesystem::remove(vcd::pathFromUtf8(dir.file("disc.bin")));
-  CHECK(!vcd::isStillThere(image));
+  CHECK(vcd::lookForDisc(image) == DiscPresence::Gone);
 }

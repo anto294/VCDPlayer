@@ -453,6 +453,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     updateMpris();
   });
   connect(session_, &DiscSession::driveOpenFinished, this, &MainWindow::onDriveOpenFinished);
+  connect(session_, &DiscSession::discChanged, this, [this]() {
+    saveResumePoint();  // for the disc that was there, which has nothing more to play
+    session_->sendRemoteButton(vcd::RemoteButton::Stop);
+    readDrive(session_->source());
+  });
+  connect(session_, &DiscSession::lookingForDiscChanged, this, &MainWindow::showDiscStatus);
 
   applyViewSettingsToUi();
 }
@@ -872,10 +878,14 @@ void MainWindow::addDriveMenu(QMenu* parent) {
 }
 
 void MainWindow::openDrive(const QString& device) {
+  saveResumePoint();  // for the disc being replaced, if any
+  readDrive(device);
+}
+
+void MainWindow::readDrive(const QString& device) {
 #ifdef VCDPLAYER_HAVE_CD_DRIVES
   // The busy cursor is popped by onDriveOpenFinished(), which follows
-  // every openDrive() exactly once.
-  saveResumePoint();  // for the disc being replaced, if any
+  // every DiscSession::openDrive() exactly once.
   QGuiApplication::setOverrideCursor(Qt::BusyCursor);
   remote_->setStatus(tr("Reading the disc in %1…").arg(device));
   session_->openDrive(device);
@@ -1364,6 +1374,10 @@ void MainWindow::showDiscStatus() {
   const vcd::LoadedDisc* disc = session_->disc();
   if (!disc) {
     remote_->setStatus(QStringLiteral("—"));
+    return;
+  }
+  if (session_->isLookingForDisc()) {
+    remote_->setStatus(tr("Reading the disc in %1…").arg(session_->source()));
     return;
   }
   QString status;

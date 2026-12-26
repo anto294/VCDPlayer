@@ -1,6 +1,5 @@
 #include "DiscSession.h"
 
-#include <QElapsedTimer>
 #include <QThread>
 #include <chrono>
 #include <memory>
@@ -203,13 +202,31 @@ bool DiscSession::isIdle() const {
 }
 
 void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
+  if (!pbc_) return;
+  // A film of two discs: the first one is over, the second is put in, and
+  // Play pressed.
+  if (fromDrive_ && btn == vcd::RemoteButton::Play && isIdle()) {
+    resetFailures();
+    checkDisc(true);
+    return;
+  }
+  const bool rested = hasRested();
   resetFailures();
-  if (pbc_) pbc_->onRemoteButton(btn, number);
+  pbc_->onRemoteButton(btn, number);
+  if (rested && btn != vcd::RemoteButton::Stop) checkDisc();
 }
 
 void DiscSession::jumpToChapter(int index) {
+  if (!pbc_) return;
+  const bool rested = hasRested();
   resetFailures();
-  if (pbc_) pbc_->jumpToEntry(index);
+  pbc_->jumpToEntry(index);
+  if (rested) checkDisc();
+}
+
+bool DiscSession::hasRested() const {
+  constexpr int kTimeToChangeDiscMs = 4000;
+  return fromDrive_ && idleSince_.isValid() && idleSince_.hasExpired(kTimeToChangeDiscMs);
 }
 
 std::optional<vcd::PbcEngine::ResumePoint> DiscSession::resumePoint() const {
@@ -272,6 +289,13 @@ void DiscSession::cancelAllTimeouts() {
 }
 
 void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& value) {
+  if (name == QStringLiteral("core-idle")) {
+    if (!value.toBool()) {
+      idleSince_.invalidate();
+    } else if (!idleSince_.isValid()) {
+      idleSince_.start();
+    }
+  }
   // An item playing to its end: eof-reached, not end-file, because of
   // keep-open=yes (see MpvPlayer's constructor). It goes back to false
   // when the next item loads, so each item reports its end once. It reaches
@@ -318,10 +342,12 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   if (playlistEntryId == currentEntryId_ && pbc_->hasItem()) emit itemUnreadable();
 }
 
-void DiscSession::checkDisc() {
+void DiscSession::checkDisc(bool toStart) {
   if (failures_.discCheck || !disc_) return;
   const auto check = std::make_shared<DiscCheck>();
+  check->toStart = toStart;
   failures_.discCheck = check;
+  if (toStart) emit lookingForDiscChanged();
   runInBackground(
       [check, disc = *disc_]() {
         vcd::DrivePatience patience(std::chrono::seconds(10));  // a read error may be a passing one
@@ -332,10 +358,10 @@ void DiscSession::checkDisc() {
         while (!check->dropped && !elapsed.hasExpired(kMaxSearchMs)) {
           auto why = vcd::DiscError::Code::NoDisc;
           try {
-            check->there = vcd::isStillThere(disc);
-            if (check->there) return;
+            check->answer = vcd::lookForDisc(disc);
+            if (check->answer != vcd::DiscPresence::Gone) return;
           } catch (const vcd::DiscError& e) {
-            check->there = false;
+            check->answer = vcd::DiscPresence::Gone;
             why = e.code();
           }
           if (!patience.has(why)) return;
@@ -345,13 +371,27 @@ void DiscSession::checkDisc() {
       [this, check]() {
         if (check->dropped) return;
         failures_.discCheck.reset();
-        if (!check->there) giveUp();
+        if (check->toStart) emit lookingForDiscChanged();
+        onDiscChecked(*check);
       });
 }
 
+void DiscSession::onDiscChecked(const DiscCheck& check) {
+  using vcd::DiscPresence;
+  if (check.toStart && check.answer == DiscPresence::Same) {
+    pbc_->onRemoteButton(vcd::RemoteButton::Play);
+  } else if (check.toStart || check.answer == DiscPresence::Another) {
+    emit discChanged();
+  } else if (check.answer == DiscPresence::Gone) {
+    giveUp();
+  }
+}
+
 void DiscSession::resetFailures() {
+  const bool wasLooking = isLookingForDisc();
   if (failures_.discCheck) failures_.discCheck->dropped = true;
   failures_ = {};
+  if (wasLooking) emit lookingForDiscChanged();
 }
 
 void DiscSession::giveUp() {

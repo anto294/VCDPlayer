@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -60,6 +61,9 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   bool isIdle() const;
   // Nothing plays, but the disc is about to go on (PbcEngine::isWaiting()).
   bool isWaiting() const { return pbc_ && pbc_->isWaiting(); }
+  // Play was pressed with the disc stopped or at its end: it starts over once
+  // it's clear that it's still the one in the drive.
+  bool isLookingForDisc() const { return failures_.discCheck && failures_.discCheck->toStart; }
 
   // The open disc's parsed structure (nullptr if none): for the chapter
   // list and the Disc information dialog.
@@ -85,6 +89,12 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void driveOpenFinished(bool ok, QString errorMessage);
   // isWaiting() may have changed.
   void waitingChanged();
+  // There's another disc in the drive that the open one came from, to be
+  // opened in its place. (Or none, if it was about to be started over: that
+  // tells the user.)
+  void discChanged();
+  // isLookingForDisc() has changed.
+  void lookingForDiscChanged();
   // The current item can't be read, and there's nothing else to go on to: a
   // menu is left without its picture. Or no item can, one after the other,
   // and playback has been stopped.
@@ -144,7 +154,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // Items that mpv failed to open or play (see onMpvEndFile()), since one
   // that played or the user doing something.
   struct DiscCheck {
-    bool there = true;                 // the answer
+    vcd::DiscPresence answer = vcd::DiscPresence::Same;
+    bool toStart = false;              // see isLookingForDisc()
     std::atomic<bool> dropped{false};  // it's of no use any more
   };
   struct Failures {
@@ -154,9 +165,14 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   };
   Failures failures_;
   void resetFailures();
-  // Gives up if the disc is no longer there. Answers later: a drive may take
-  // seconds to say so.
-  void checkDisc();
+  // Looks for the disc, and stops playback if it's gone, or sees to it that
+  // another one in its place is opened. Or, toStart: starts the disc over if
+  // it's there. Answers later: a drive may take seconds to say so.
+  void checkDisc(bool toStart = false);
+  void onDiscChecked(const DiscCheck& check);
+  // Whether a disc in a drive hasn't played for long enough to be changed.
+  bool hasRested() const;
+  QElapsedTimer idleSince_;  // since when nothing plays, if so
   // Stops, saying that the disc can't be read.
   void giveUp();
 };

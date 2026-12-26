@@ -216,13 +216,14 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   return out;
 }
 
-bool isStillThere(const LoadedDisc& disc) {
+DiscPresence lookForDisc(const LoadedDisc& disc) {
+  const DiscPresence other = disc.image.openDevice ? DiscPresence::Another : DiscPresence::Gone;
   try {
     CdxaReader reader = CdxaReader::open(disc.image);
-    return readPvd(reader).sector == disc.volumeDescriptor;
+    return readPvd(reader).sector == disc.volumeDescriptor ? DiscPresence::Same : other;
   } catch (const DiscError& e) {
     if (e.code() == DiscError::Code::DriveNotReady || e.code() == DiscError::Code::DriveUnreadable) throw;
-    return false;
+    return e.code() == DiscError::Code::NoDisc ? DiscPresence::Gone : other;  // not a data disc, say
   }
 }
 

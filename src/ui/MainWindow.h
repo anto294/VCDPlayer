@@ -76,6 +76,7 @@ class MainWindow : public QMainWindow {
   // Opens the disc in a drive; DiscSession reads it in the background and
   // onDriveOpenFinished() takes it from there.
   void openDrive(const QString& device);
+  void readDrive(const QString& device);
   void onDriveOpenFinished(bool ok, const QString& errorMessage);
   // The remote panel's title and status line, from the disc's last state.
   void showDiscStatus();

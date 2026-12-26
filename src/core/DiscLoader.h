@@ -36,10 +36,16 @@ LoadedDisc loadDisc(const std::string& cuePath);
 // sector `image` holds must be a raw 2352-byte one.
 LoadedDisc loadDisc(Disc disc, DiscImage image);
 
-// Whether `disc` is still there: its image, or itself in the drive, rather
-// than none or another one. Reads a single sector to tell, one that was read
-// to open it. Throws DiscError when a drive can't read it just now, so
-// there's no telling.
-bool isStillThere(const LoadedDisc& disc);
+// What has become of a disc since it was opened.
+enum class DiscPresence {
+  Same,     // it's there
+  Another,  // there's another one in the drive
+  Gone      // the drive has none, or the image is no longer there
+};
+
+// Looks for `disc`, in its drive or on the disk. Reads a single sector to
+// tell, one that was read to open it. Throws DiscError when a drive can't
+// read it just now, so there's no telling.
+DiscPresence lookForDisc(const LoadedDisc& disc);
 
 }  // namespace vcd
