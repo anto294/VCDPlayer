@@ -492,6 +492,12 @@ void MainWindow::applyMenuBarColors() {
 void MainWindow::changeEvent(QEvent* event) {
   // Follow a system theme switch (light <-> dark) at runtime.
   if (event->type() == QEvent::ApplicationPaletteChange) applyMenuBarColors();
+  // Into full screen or out of it, by toggleFullscreen() or the window
+  // manager's own ways (a shortcut, the green button on a Mac). While the
+  // window is being built, it can be the last one's saved state.
+  if (event->type() == QEvent::WindowStateChange && fullscreenAction_ && isFullScreen() != laidOutForFullscreen_) {
+    layOutForFullscreen(isFullScreen());
+  }
   QMainWindow::changeEvent(event);
 }
 
@@ -1033,23 +1039,26 @@ void MainWindow::applyZoom(ZoomDirection direction) {
 }
 
 void MainWindow::toggleFullscreen() {
-  const bool goingFullscreen = !isFullScreen();
   saveWindowGeometry();
   // Not showFullScreen() and showNormal(), which forget that the window was
-  // maximized.
+  // maximized. The rest follows in changeEvent().
   setWindowState(windowState() ^ Qt::WindowFullScreen);
+}
+
+void MainWindow::layOutForFullscreen(bool fullscreen) {
+  laidOutForFullscreen_ = fullscreen;
   // The video and black around it, edge to edge.
-  const int margin = goingFullscreen ? 0 : kWindowMargin;
+  const int margin = fullscreen ? 0 : kWindowMargin;
   centralWidget()->layout()->setContentsMargins(margin, margin, margin, margin);
   QPalette palette;  // the application's, unless set otherwise
-  if (goingFullscreen) palette.setColor(QPalette::Window, Qt::black);
+  if (fullscreen) palette.setColor(QPalette::Window, Qt::black);
   centralWidget()->setPalette(palette);
-  centralWidget()->setAutoFillBackground(goingFullscreen);
-  menuBar()->setVisible(!goingFullscreen);
-  panelToggleButton_->setVisible(!goingFullscreen);
-  setRemoteVisible(!goingFullscreen && showRemote_);
-  progressRow_->setVisible(!goingFullscreen && (showProgressBarSetting_ || showTimeLabelSetting_));
-  if (fullscreenAction_) fullscreenAction_->setChecked(goingFullscreen);
+  centralWidget()->setAutoFillBackground(fullscreen);
+  menuBar()->setVisible(!fullscreen);
+  panelToggleButton_->setVisible(!fullscreen);
+  setRemoteVisible(!fullscreen && showRemote_);
+  progressRow_->setVisible(!fullscreen && (showProgressBarSetting_ || showTimeLabelSetting_));
+  fullscreenAction_->setChecked(fullscreen);
 }
 
 void MainWindow::toggleAlwaysOnTop() {

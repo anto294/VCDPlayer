@@ -98,6 +98,8 @@ class MainWindow : public QMainWindow {
 
   void applyZoom(ZoomDirection direction);
   void toggleFullscreen();
+  // What's shown in full screen, or in a window.
+  void layOutForFullscreen(bool fullscreen);
   void toggleAlwaysOnTop();
   void toggleMute();
   // Karaoke discs put the vocals on one channel and the backing track on
@@ -195,6 +197,7 @@ class MainWindow : public QMainWindow {
   QString currentDiscName_;  // the .cue's file name, or the disc's name and drive: for the window title
   double lastDuration_ = 0.0;
   bool seekDragging_ = false;
+  bool laidOutForFullscreen_ = false;
 
   QString currentLanguage_ = QStringLiteral("en");
   QTranslator* translator_ = nullptr;
