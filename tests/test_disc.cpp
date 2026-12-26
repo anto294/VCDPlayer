@@ -270,6 +270,36 @@ TEST(disc_opens_once_the_drive_is_ready) {
   for (std::future<void>& one : all) one.get();
 }
 
+TEST(what_can_be_read_of_a_scratched_file_counts) {
+  test::Image image(40);
+  for (int s = 0; s < 40; s++) std::memset(image.form1Payload(s), s, vcd::kForm1DataSize);
+  test::FakeDrive drive(std::move(image));
+  vcd::CdxaReader reader = vcd::CdxaReader::open(drive.image());
+  drive.unreadable = {12, 13};
+  const std::vector<uint8_t> data = reader.salvageForm1Range(10, 5, 0xff);
+  for (int s = 0; s < 5; s++) CHECK_EQ(int{data[s * vcd::kForm1DataSize]}, s == 2 || s == 3 ? 0xff : 10 + s);
+  CHECK_DISC_ERROR(reader.salvageForm1Range(12, 2, 0), DiscError::Code::DriveUnreadable);  // nothing at all
+  CHECK_DISC_ERROR(reader.salvageForm1Range(12, 1, 0), DiscError::Code::DriveUnreadable);
+  drive.ejected = true;  // not a scratch
+  CHECK_DISC_ERROR(reader.salvageForm1Range(10, 5, 0), DiscError::Code::NoDisc);
+
+  // A directory of two sectors, with a scratch on the first. (The root's
+  // records are written again to have MPEGAV that long.)
+  SyntheticVcd source;
+  uint8_t* root = source.image.form1Payload(18);
+  std::memset(root, 0, vcd::kForm1DataSize);
+  const size_t off = SyntheticVcd::dirRecord(root, "VCD", 19, 2048, true);
+  SyntheticVcd::dirRecord(root + off, "MPEGAV", 30, 4096, true);
+  SyntheticVcd::dirRecord(source.image.form1Payload(30), "AVSEQ01.DAT;1", SyntheticVcd::kVideoIsoLba, 2048, false);
+  SyntheticVcd::dirRecord(source.image.form1Payload(31), "AVSEQ02.DAT;1", SyntheticVcd::kVideoIsoLba + 1, 2048, false);
+  test::FakeDrive disc(source.wholeDisc());
+  CHECK_EQ(vcd::loadDisc(vcd::Disc{}, disc.image()).trackStreams.size(), size_t{2});
+  disc.unreadable = {30};
+  const vcd::LoadedDisc loaded = vcd::loadDisc(vcd::Disc{}, disc.image());
+  CHECK_EQ(loaded.trackStreams.size(), size_t{1});
+  CHECK_EQ(loaded.trackStreams.count(3), size_t{1});
+}
+
 TEST(tracks_with_nothing_in_them_are_left_out) {
   SyntheticVcd source;
   uint8_t* mpegav = source.image.form1Payload(20);

@@ -54,13 +54,13 @@ CdxaReader openPatiently(DiscImage image) {
   return CdxaReader::open(image);
 }
 
-// Parts of the disc that it can be played without are left out if they're
+// Parts of the disc that it can be played without are left out where they're
 // damaged. That's not to say if there's no reading it at all.
 void rethrowRefusal(const DiscError& e) {
   if (e.code() == DiscError::Code::NoDisc || e.code() == DiscError::Code::DriveNotReady) throw e;
 }
 
-std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry) {
+std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry, std::optional<uint8_t> fill = {}) {
   // Only used for the small VCD/*.VCD metadata files (LOT.VCD is 64 KB,
   // PSD.VCD at most 256 KB by spec): cap well above that so a corrupt
   // length can't make us read most of the disc into memory.
@@ -68,17 +68,19 @@ std::vector<uint8_t> readWholeFile(CdxaReader& reader, const DirEntry& entry) {
   if (entry.length > kMaxMetadataFileBytes)
     throw DiscError(DiscError::Code::CorruptImage, "VCD metadata file size is corrupt: " + entry.name);
   const int64_t sectorCount = (entry.length + kForm1DataSize - 1) / kForm1DataSize;
-  std::vector<uint8_t> data = reader.readForm1Range(entry.lba, sectorCount);
+  std::vector<uint8_t> data =
+      fill ? reader.salvageForm1Range(entry.lba, sectorCount, *fill) : reader.readForm1Range(entry.lba, sectorCount);
   data.resize(static_cast<size_t>(entry.length));
   return data;
 }
 
-// A file the disc can be played without: empty if it's missing, or can't be
-// read (a scratch) or makes no sense.
-std::vector<uint8_t> readOptionalFile(CdxaReader& reader, const DirRecord& root, const std::string& path) {
+// LOT.VCD or PSD.VCD: empty if it's missing or can't be read. A scratch on
+// part of it costs just the lists in there: 0xFF is "disabled" in the one,
+// and the start of nothing in the other.
+std::vector<uint8_t> readMenuFile(CdxaReader& reader, const DirRecord& root, const std::string& path) {
   try {
     const std::optional<DirEntry> entry = resolvePath(reader, root, path);
-    return entry ? readWholeFile(reader, *entry) : std::vector<uint8_t>{};
+    return entry ? readWholeFile(reader, *entry, uint8_t{0xff}) : std::vector<uint8_t>{};
   } catch (const DiscError& e) {
     rethrowRefusal(e);
     return {};
@@ -151,8 +153,8 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   const std::optional<EntriesFile> entries = readEntries(fsReader, pvd.root);
   out.entriesFile = entries.value_or(EntriesFile{});
   if (out.info.pbcEnabled) {
-    out.lot = readOptionalFile(fsReader, pvd.root, "VCD/LOT.VCD");
-    out.psd = readOptionalFile(fsReader, pvd.root, "VCD/PSD.VCD");
+    out.lot = readMenuFile(fsReader, pvd.root, "VCD/LOT.VCD");
+    out.psd = readMenuFile(fsReader, pvd.root, "VCD/PSD.VCD");
     // Menus whose choices lead to chapters are of no use without them.
     if (!entries && psdUsesEntries(out.lot, out.psd, out.info.offsetMultiplier)) {
       out.lot.clear();

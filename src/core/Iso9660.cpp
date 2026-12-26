@@ -51,7 +51,9 @@ std::vector<DirEntry> listDirectory(CdxaReader& reader, int64_t dirLba, int64_t 
   if (dirLen < 0 || dirLen > kMaxDirectoryBytes)
     throw DiscError(DiscError::Code::CorruptImage, "ISO9660 directory size is corrupt.");
   const int64_t sectorCount = (dirLen + kForm1DataSize - 1) / kForm1DataSize;
-  const std::vector<uint8_t> raw = reader.readForm1Range(dirLba, sectorCount);
+  // A sector of a long one that can't be read only costs its own entries:
+  // zeros are the padding after the last one.
+  const std::vector<uint8_t> raw = reader.salvageForm1Range(dirLba, sectorCount, 0);
 
   std::vector<DirEntry> entries;
   size_t off = 0;

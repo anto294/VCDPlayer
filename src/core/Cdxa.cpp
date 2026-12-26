@@ -175,6 +175,26 @@ std::vector<uint8_t> CdxaReader::readForm1Range(int64_t lba, int64_t count) {
   return readPayloads(lba, count, kForm1DataSize);
 }
 
+std::vector<uint8_t> CdxaReader::salvageForm1Range(int64_t lba, int64_t count, uint8_t fill) {
+  try {
+    return readForm1Range(lba, count);
+  } catch (const DiscError& e) {
+    if (e.code() != DiscError::Code::DriveUnreadable || count <= 1) throw;
+  }
+  std::vector<uint8_t> out(static_cast<size_t>(count) * kForm1DataSize, fill);
+  bool any = false;
+  for (int64_t i = 0; i < count; i++) {
+    try {
+      const std::vector<uint8_t> sector = readForm1Range(lba + i, 1);
+      std::copy(sector.begin(), sector.end(), out.begin() + i * kForm1DataSize);
+      any = true;
+    } catch (const DiscError& e) {
+      if (e.code() != DiscError::Code::DriveUnreadable || (!any && i == count - 1)) throw;
+    }
+  }
+  return out;
+}
+
 std::vector<uint8_t> CdxaReader::readForm2Range(int64_t lba, int64_t count) {
   return readPayloads(lba, count, kForm2DataSize);
 }

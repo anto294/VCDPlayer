@@ -111,6 +111,11 @@ class CdxaReader {
   // Form1 payload (2048B/sector).
   std::vector<uint8_t> readForm1Range(int64_t lba, int64_t count);
 
+  // The same, with whole sectors of `fill` in place of those that a drive
+  // can't read, for data that's of use in parts. Throws if none can be read,
+  // or for any other reason than a scratch.
+  std::vector<uint8_t> salvageForm1Range(int64_t lba, int64_t count, uint8_t fill);
+
   // Reads n consecutive sectors starting at lba and concatenates their
   // Form2 payload (2324B/sector, used by the MPEG-PS streams under
   // MPEGAV/SEGMENT).
