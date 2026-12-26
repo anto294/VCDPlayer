@@ -428,11 +428,22 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # With GitHub's own tool rather than somebody's action: this is the one
+      # job that may write to the repository.
       - name: Create draft release
-        uses: softprops/action-gh-release@v3
-        with:
-          draft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: ${{ steps.changelog.outputs.found != 'true' }}
-          body_path: ${{ steps.changelog.outputs.found == 'true' && 'release-notes.md' || null }}
-          files: release/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # This job being run again.
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+            exit 0
+          fi
+          options=(--draft --verify-tag --title "$GITHUB_REF_NAME")
+          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
+          if [ "${{ steps.changelog.outputs.found }}" = true ]; then
+            options+=(--notes-file release-notes.md)
+          else
+            options+=(--generate-notes)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${options[@]}" release/*
