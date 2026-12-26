@@ -8,9 +8,6 @@
 
 #include "../core/DiscError.h"
 #include "../mpv/MpvPlayer.h"
-#ifdef VCDPLAYER_HAVE_CD_DRIVES
-#include "../drive/CdDrive.h"
-#endif
 
 DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), player_(player) {
   registry_.installOn(player_->handle());
@@ -29,6 +26,16 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
   connect(player_, &MpvPlayer::propertyChanged, this, &DiscSession::onMpvPropertyChanged);
   connect(player_, &MpvPlayer::endFile, this, &DiscSession::onMpvEndFile);
   connect(player_, &MpvPlayer::fileLoaded, this, [this]() { failedItemsInARow_ = 0; });
+}
+
+DiscSession::~DiscSession() {
+  // What's still running in the background must not outlive the program's
+  // own objects. It ends with the drive's current command, seconds at worst.
+  constexpr int kMaxWaitMs = 10000;
+  cancelDriveOpen();
+  for (QThread* thread : std::as_const(background_)) {
+    if (thread->wait(kMaxWaitMs)) delete thread;
+  }
 }
 
 QString DiscSession::describe(vcd::DiscError::Code code) {
@@ -59,7 +66,7 @@ QString DiscSession::errorText(const vcd::DiscError& e) {
 }
 
 bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
-  ++openGeneration_;
+  cancelDriveOpen();
   vcd::LoadedDisc loaded;
   try {
     loaded = vcd::loadDisc(cuePath.toStdString());
@@ -74,47 +81,76 @@ bool DiscSession::openDiscPath(const QString& cuePath, QString* errorMessage) {
   return true;
 }
 
-void DiscSession::openDrive(const QString& device) {
-  const int generation = ++openGeneration_;
+void DiscSession::cancelDriveOpen() {
+  if (driveOpenCancelled_) *driveOpenCancelled_ = true;
+  driveOpenCancelled_.reset();
+}
+
+QThread* DiscSession::runInBackground(std::function<void()> work, std::function<void()> done) {
+  QThread* thread = QThread::create(std::move(work));
+  background_.append(thread);
+  connect(thread, &QThread::finished, this, [this, thread, done = std::move(done)]() {
+    background_.removeOne(thread);
+    thread->deleteLater();
+    done();
+  });
+  thread->start();
+  return thread;
+}
+
 #ifdef VCDPLAYER_HAVE_CD_DRIVES
+
+void DiscSession::findDrives(DrivesFound found) {
+  awaitingDrives_.push_back(std::move(found));
+  if (awaitingDrives_.size() > 1) return;  // already looking
+  auto drives = std::make_shared<std::vector<vcd::DriveInfo>>();
+  auto answer = [this, drives]() {
+    for (const DrivesFound& f : std::exchange(awaitingDrives_, {})) f(*drives);
+  };
+  QThread* thread = runInBackground([drives]() { *drives = vcd::listDrives(); }, answer);
+  // Normally over in no time: waiting a moment spares the caller an empty
+  // list that fills up right after.
+  constexpr int kMomentMs = 150;
+  if (thread->wait(kMomentMs)) answer();
+}
+
+void DiscSession::openDrive(const QString& device) {
+  cancelDriveOpen();
   struct Result {
     std::optional<vcd::LoadedDisc> disc;
     std::optional<vcd::DiscError> error;
     std::string failure;
   };
-  // Shared with the worker, which never touches `this`: the session may be
-  // gone, or busy with another disc, by the time it's done.
   auto result = std::make_shared<Result>();
-  QThread* worker = QThread::create([result, path = device.toStdString()]() {
-    try {
-      result->disc = vcd::loadDiscFromDrive(path);
-    } catch (const vcd::DiscError& e) {
-      result->error = e;
-    } catch (const std::exception& e) {
-      result->failure = e.what();
-    }
-  });
-  connect(worker, &QThread::finished, this, [this, worker, result, generation, device]() {
-    worker->deleteLater();
-    if (generation != openGeneration_) {
-      emit driveOpenFinished(false, {});
-      return;
-    }
-    if (!result->disc) {
-      emit driveOpenFinished(false,
-                             result->error ? errorText(*result->error) : QString::fromStdString(result->failure));
-      return;
-    }
-    adopt(std::move(*result->disc), device, true);
-    emit driveOpenFinished(true, {});
-  });
-  worker->start();
-#else
-  (void)generation;
-  (void)device;
-  emit driveOpenFinished(false, tr("This build of VCD Player can't play discs from a drive."));
-#endif
+  auto cancelled = std::make_shared<std::atomic<bool>>(false);
+  driveOpenCancelled_ = cancelled;
+  runInBackground(
+      [result, cancelled, path = device.toStdString()]() {
+        try {
+          result->disc = vcd::loadDiscFromDrive(path, cancelled);
+        } catch (const vcd::DiscError& e) {
+          result->error = e;
+        } catch (const std::exception& e) {
+          result->failure = e.what();
+        }
+      },
+      [this, result, cancelled, device]() {
+        if (*cancelled) {
+          emit driveOpenFinished(false, {});
+          return;
+        }
+        driveOpenCancelled_.reset();
+        if (!result->disc) {
+          emit driveOpenFinished(false,
+                                 result->error ? errorText(*result->error) : QString::fromStdString(result->failure));
+          return;
+        }
+        adopt(std::move(*result->disc), device, true);
+        emit driveOpenFinished(true, {});
+      });
 }
+
+#endif
 
 void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool fromDrive) {
   cancelAllTimeouts();

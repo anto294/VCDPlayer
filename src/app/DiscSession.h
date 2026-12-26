@@ -1,19 +1,26 @@
 #pragma once
 
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 #include <QVariant>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "../core/DiscError.h"
 #include "../core/DiscLoader.h"
 #include "../core/PbcEngine.h"
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+#include "../drive/CdDrive.h"
+#endif
 #include "../mpv/VcdStreamProtocol.h"
 
 class MpvPlayer;
+class QThread;
 
 // Wires together DiscLoader (disc parsing), VcdStreamRegistry (vcdxa://
 // streaming), and PbcEngine (PBC state machine), acting as PbcEngine's
@@ -26,16 +33,24 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
 
  public:
   explicit DiscSession(MpvPlayer* player, QObject* parent = nullptr);
+  ~DiscSession() override;
 
   // Opens a VCD disc from its .cue, ready for start() or resume(). On error
   // returns false and fills errorMessage (if not nullptr) with a
   // human-readable message. Supersedes an openDrive() still in progress.
   bool openDiscPath(const QString& cuePath, QString* errorMessage);
-  // Opens the Video CD in a CD/DVD drive (a device of vcd::listDrives()).
-  // Reading it takes seconds (spin-up, seeks), so that happens on a thread
-  // of its own; driveOpenFinished() follows, once per call. A later open,
-  // from a drive or a .cue, supersedes this one.
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+  // Looks for the computer's CD/DVD drives and hands them to `found`: before
+  // returning if they answer at once, as they normally do; later, when one
+  // is busy (with a scratch, say).
+  using DrivesFound = std::function<void(const std::vector<vcd::DriveInfo>&)>;
+  void findDrives(DrivesFound found);
+  // Opens the Video CD in a drive. Reading it takes seconds (spin-up,
+  // seeks), so that happens on a thread of its own; driveOpenFinished()
+  // follows, once per call. A later open, from a drive or a .cue,
+  // supersedes this one.
   void openDrive(const QString& device);
+#endif
   // Starts the open disc from the beginning (its PBC entry point).
   void start();
 
@@ -82,6 +97,12 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   void onMpvPropertyChanged(const QString& name, const QVariant& value);
   void onMpvEndFile(int reason, qint64 playlistEntryId);
 
+  // Stops an openDrive() still in progress, which finishes as superseded.
+  void cancelDriveOpen();
+  // Runs `work` on a thread of its own and then `done` on this one, unless
+  // the session is gone by then.
+  QThread* runInBackground(std::function<void()> work, std::function<void()> done);
+
   // Makes a freshly loaded disc the open one, ready for start().
   void adopt(vcd::LoadedDisc loaded, const QString& source, bool fromDrive);
 
@@ -96,8 +117,11 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   std::optional<vcd::LoadedDisc> disc_;
   QString source_;
   bool fromDrive_ = false;
-  // Counts opens, so an openDrive() can tell it was superseded.
-  int openGeneration_ = 0;
+  std::shared_ptr<std::atomic<bool>> driveOpenCancelled_;  // of the openDrive() in progress, if any
+  QList<QThread*> background_;                             // see runInBackground()
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
+  std::vector<DrivesFound> awaitingDrives_;  // findDrives() calls not answered yet
+#endif
   struct PendingTimer {
     QTimer* timer = nullptr;
     std::function<void()> cb;

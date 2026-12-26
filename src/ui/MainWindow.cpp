@@ -22,6 +22,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QProxyStyle>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -44,9 +45,6 @@
 #include "../app/SleepInhibitor.h"
 #ifdef VCDPLAYER_HAVE_MPRIS
 #include "../app/Mpris.h"
-#endif
-#ifdef VCDPLAYER_HAVE_CD_DRIVES
-#include "../drive/CdDrive.h"
 #endif
 #include "../mpv/MpvPlayer.h"
 #include "RemotePanel.h"
@@ -800,17 +798,18 @@ void MainWindow::addDriveMenu(QMenu* parent) {
   QMenu* menu = parent->addMenu(tr("Open from drive"));
   connect(menu, &QMenu::aboutToShow, this, [this, menu]() {
     menu->clear();
-    const std::vector<vcd::DriveInfo> drives = vcd::listDrives();
-    if (drives.empty()) {
-      menu->addAction(tr("No CD/DVD drive found"))->setEnabled(false);
-      return;
-    }
-    for (const vcd::DriveInfo& drive : drives) {
-      const QString device = QString::fromStdString(drive.device);
-      const QString text =
-          drive.model.empty() ? device : QStringLiteral("%1 (%2)").arg(QString::fromStdString(drive.model), device);
-      connect(menu->addAction(text), &QAction::triggered, this, [this, device]() { openDrive(device); });
-    }
+    session_->findDrives([this, menu = QPointer<QMenu>(menu)](const std::vector<vcd::DriveInfo>& drives) {
+      if (!menu) return;  // a context menu, closed meanwhile
+      menu->clear();
+      if (drives.empty()) menu->addAction(tr("No CD/DVD drive found"))->setEnabled(false);
+      for (const vcd::DriveInfo& drive : drives) {
+        const QString device = QString::fromStdString(drive.device);
+        const QString text =
+            drive.model.empty() ? device : QStringLiteral("%1 (%2)").arg(QString::fromStdString(drive.model), device);
+        connect(menu->addAction(text), &QAction::triggered, this, [this, device]() { openDrive(device); });
+      }
+    });
+    if (menu->isEmpty()) menu->addAction(tr("Looking for drives…"))->setEnabled(false);
   });
 #else
   (void)parent;
@@ -818,12 +817,16 @@ void MainWindow::addDriveMenu(QMenu* parent) {
 }
 
 void MainWindow::openDrive(const QString& device) {
+#ifdef VCDPLAYER_HAVE_CD_DRIVES
   // The busy cursor is popped by onDriveOpenFinished(), which follows
   // every openDrive() exactly once.
   saveResumePoint();  // for the disc being replaced, if any
   QGuiApplication::setOverrideCursor(Qt::BusyCursor);
   remote_->setStatus(tr("Reading the disc in %1…").arg(device));
   session_->openDrive(device);
+#else
+  (void)device;
+#endif
 }
 
 void MainWindow::onDriveOpenFinished(bool ok, const QString& errorMessage) {
