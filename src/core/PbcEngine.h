@@ -218,6 +218,7 @@ class PbcEngine {
   int lastTrack_ = 0;           // the last one played since the start, with menus or without (0 = none)
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played
+  int loadedIndex_ = -1;        // the one that loaded_ is: the same until that's over
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)
   bool ended_ = false;
   bool listOver_ = false;  // at the end of a list that nothing follows

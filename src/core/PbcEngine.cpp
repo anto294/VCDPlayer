@@ -388,7 +388,10 @@ void PbcEngine::selectionItemOver(ItemEnd how) {
 void PbcEngine::onPlayingAgain() {
   if (!sinkInUse_ || !itemOver_) return;
   itemOver_ = false;
-  if (std::exchange(listOver_, false)) notify();
+  if (std::exchange(listOver_, false)) {
+    selectionPlaysLeft_ = 1;  // and then it's over again
+    notify();
+  }
   if (!wait_) return;
   // What was about to follow, follows its next end. The disc was going on,
   // so this plays, rather than sit paused as the player leaves an item that
@@ -503,6 +506,7 @@ void PbcEngine::end() {
 void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   immediateJumps_ = 0;  // something plays: any chain of empty nodes is over
   loaded_ = stream;
+  loadedIndex_ = playlistIndex_;
   for (const auto& [number, track] : trackStreams_) {
     if (stream.lba >= track.lba && stream.lba < track.lba + track.sectorCount) lastTrack_ = number;
   }
@@ -570,9 +574,11 @@ std::optional<PbcEngine::ResumePoint> PbcEngine::resumePoint() const {
   } else if (currentDescriptor_) {
     p.psdOffset = currentOffset_;
     if (currentDescriptor_->type == PsdType::Playlist) {
-      // Past its last item, the list is only waiting to move on.
-      if (playlistIndex_ >= static_cast<int>(currentDescriptor_->items.size())) return std::nullopt;
-      p.playlistIndex = playlistIndex_;
+      // Past its last item, the list is only waiting to move on; unless the
+      // user went back in that item.
+      const bool past = playlistIndex_ >= static_cast<int>(currentDescriptor_->items.size());
+      if (past && itemOver_) return std::nullopt;
+      p.playlistIndex = loadedIndex_;
     }
   } else {
     return std::nullopt;

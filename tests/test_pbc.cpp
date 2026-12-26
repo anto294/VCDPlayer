@@ -444,6 +444,11 @@ TEST(any_list_that_nothing_follows_is_the_end) {
     CHECK(e.engine.state().kind == Kind::Playing);
     e.engine.onEof(kind == 3 ? ItemEnd::Still : ItemEnd::Played);
     CHECK(e.engine.state().kind == Kind::End);
+    // As often as the user goes back in it.
+    e.engine.onPlayingAgain();
+    CHECK(e.engine.state().kind == Kind::Playing);
+    e.engine.onEof(kind == 3 ? ItemEnd::Still : ItemEnd::Played);
+    CHECK(e.engine.state().kind == Kind::End);
     e.engine.onRemoteButton(RemoteButton::Play);
     CHECK((e.host.loadedTracks == std::vector<int>{2, 2}));
   }
@@ -1119,6 +1124,25 @@ TEST(no_resume_point_in_a_play_list_that_is_over) {
   CHECK(e.engine.resumePoint().has_value());
   e.engine.onEof();
   CHECK(!e.engine.resumePoint().has_value());
+}
+
+TEST(resume_point_in_the_last_item_after_going_back_in_it) {
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3, 99}});  // 99 isn't on the disc
+  Engine e(b);
+  e.engine.start();
+  e.engine.onEof();
+  e.engine.onEof();
+  CHECK(e.engine.state().kind == Kind::End);
+  CHECK(!e.engine.resumePoint().has_value());
+  e.engine.onPlayingAgain();
+  const auto point = e.engine.resumePoint();
+  CHECK_EQ(point.value_or(PbcEngine::ResumePoint{}).playlistIndex, 1);
+  Engine again(b);
+  CHECK(again.engine.resume(*point, 10));
+  CHECK_EQ(again.host.lastTrack(), 3);
+  again.engine.onEof();
+  CHECK(again.engine.state().kind == Kind::End);
 }
 
 TEST(menu_with_every_choice_disabled) {
