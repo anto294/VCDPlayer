@@ -131,7 +131,13 @@ CdioHandle openDisc(const std::string& device, const std::atomic<bool>* cancelle
     // Asked first, a drive answers at once. The table of contents would wait
     // inside of the system, up to 20 seconds on Linux, deaf to `cancelled`.
     mmc_test_unit_ready(p.get(), 0);
-    const Sense sense = lastSense(p.get());
+    Sense sense = lastSense(p.get());
+    // First it may only say that there's another disc in it, or that it has
+    // been reset: not whether it's ready.
+    for (int retries = 3; sense.key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION && retries > 0; retries--) {
+      mmc_test_unit_ready(p.get(), 0);
+      sense = lastSense(p.get());
+    }
     auto why = DiscError::Code::NoDisc;
     if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY) {
       why = errorCode(sense);
