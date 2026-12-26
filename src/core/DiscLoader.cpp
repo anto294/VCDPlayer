@@ -87,14 +87,14 @@ std::vector<uint8_t> readMenuFile(CdxaReader& reader, const DirRecord& root, con
   }
 }
 
-// The disc's chapters. Nothing if ENTRIES.VCD is there but of no use.
-std::optional<EntriesFile> readEntries(CdxaReader& reader, const DirRecord& root) {
+// The disc's chapters, if any.
+EntriesFile readEntries(CdxaReader& reader, const DirRecord& root) {
   try {
     const std::optional<DirEntry> entry = resolvePath(reader, root, "VCD/ENTRIES.VCD");
     return entry ? parseEntriesVcd(readWholeFile(reader, *entry)) : EntriesFile{};
   } catch (const DiscError& e) {
     rethrowRefusal(e);
-    return std::nullopt;
+    return {};
   }
 }
 
@@ -149,14 +149,17 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
     throw DiscError(DiscError::Code::NotVideoCd, "VCD/INFO.VCD not found: this doesn't look like a valid Video CD.");
   out.info = parseInfoVcd(readWholeFile(fsReader, *infoEntry));
 
-  // Chapters and menus are worth having, but the videos play without them.
-  const std::optional<EntriesFile> entries = readEntries(fsReader, pvd.root);
-  out.entriesFile = entries.value_or(EntriesFile{});
+  // Chapters and menus are worth having, but the videos play without them,
+  // one after the other. Better than with menus that lead nowhere: those that
+  // don't even start, where a disc would be over at once, and those whose
+  // choices are all chapters that aren't there.
+  out.entriesFile = readEntries(fsReader, pvd.root);
   if (out.info.pbcEnabled) {
     out.lot = readMenuFile(fsReader, pvd.root, "VCD/LOT.VCD");
     out.psd = readMenuFile(fsReader, pvd.root, "VCD/PSD.VCD");
-    // Menus whose choices lead to chapters are of no use without them.
-    if (!entries && psdUsesEntries(out.lot, out.psd, out.info.offsetMultiplier)) {
+    const int multiplier = out.info.offsetMultiplier;
+    const bool needsEntries = out.entriesFile.entries.empty() && psdUsesEntries(out.lot, out.psd, multiplier);
+    if (needsEntries || !psdHasStart(out.lot, out.psd, multiplier)) {
       out.lot.clear();
       out.psd.clear();
     }

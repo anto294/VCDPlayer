@@ -196,6 +196,17 @@ PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOff
   return d;
 }
 
+bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier) {
+  const std::optional<int64_t> offset = lotPsdByteOffset(lot, 1, offsetMultiplier);
+  if (!offset) return false;
+  try {
+    const PsdType type = readPsdDescriptor(psd, *offset).type;
+    return type == PsdType::Playlist || type == PsdType::Selection;
+  } catch (const DiscError&) {
+    return false;
+  }
+}
+
 bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier) {
   std::vector<int64_t> pending;
   std::set<int64_t> seen;

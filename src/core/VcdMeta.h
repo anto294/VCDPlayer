@@ -132,6 +132,9 @@ struct PsdDescriptor {
 // start of PSD.VCD).
 PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOffset);
 
+// Whether list 1, which is where a disc starts, is a play list or a menu.
+bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);
+
 // Whether any play list or menu of the disc, from LOT.VCD on, plays an
 // entry point, i.e. needs ENTRIES.VCD.
 bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);
