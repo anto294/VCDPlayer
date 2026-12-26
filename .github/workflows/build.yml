@@ -203,14 +203,9 @@ jobs:
         run: |
           bash ci/package-appimage.sh build/VCDPlayer ${{ matrix.appimage_arch }} VCDPlayer-linux-${{ matrix.arch }}
 
-      # Same build, installed under /usr by CPack (see the install rules
-      # and CPACK_* settings in CMakeLists.txt); dpkg-shlibdeps fills in the
-      # library dependencies for this Ubuntu release.
+      # Same build, installed under /usr by CPack.
       - name: Package .deb
-        run: |
-          (cd build && cpack -G DEB)
-          mv build/vcdplayer_*.deb dist/VCDPlayer-linux-${{ matrix.arch }}.deb
-          dpkg-deb --info dist/VCDPlayer-linux-${{ matrix.arch }}.deb
+        run: bash ci/package-deb.sh ${{ matrix.arch }}
 
       # Installs the .deb the way a user would and starts the app headless
       # for a few seconds: catches missing dependencies, files in the wrong
@@ -224,6 +219,22 @@ jobs:
           status=0
           QT_QPA_PLATFORM=offscreen timeout 5 /usr/bin/VCDPlayer || status=$?
           if [ "$status" -ne 124 ]; then echo "VCDPlayer exited early (status $status)"; exit 1; fi
+
+      # The same on the other systems it's for, whose packages have other
+      # names and versions than the ones it was built with.
+      - name: Check the .deb on Debian and a later Ubuntu
+        run: |
+          for image in debian:13 ubuntu:26.04; do
+            echo "::group::$image"
+            docker run --rm -v "$PWD/dist:/dist:ro" -e DEBIAN_FRONTEND=noninteractive "$image" bash -euc '
+              apt-get update -q
+              apt-get install -y -q --no-install-recommends /dist/VCDPlayer-linux-${{ matrix.arch }}.deb
+              if ldd /usr/bin/VCDPlayer | grep "not found"; then exit 1; fi
+              status=0
+              QT_QPA_PLATFORM=offscreen timeout 5 /usr/bin/VCDPlayer || status=$?
+              if [ "$status" -ne 124 ]; then echo "VCDPlayer exited early (status $status)"; exit 1; fi'
+            echo "::endgroup::"
+          done
 
       - uses: actions/upload-artifact@v7
         with:

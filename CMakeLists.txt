@@ -190,10 +190,10 @@ if(UNIX AND NOT APPLE)
     endforeach()
 
     # `cpack -G DEB` in a configured build tree makes the .deb (CI builds it
-    # on Ubuntu 24.04, so it targets Ubuntu 24.04+ / Debian 13+). Library
-    # dependencies are worked out by dpkg-shlibdeps; the Qt platform plugins
-    # are loaded at runtime, so shlibdeps can't see them and they're added
-    # by hand.
+    # on Ubuntu 24.04, and ci/package-deb.sh makes that one fit for later
+    # Ubuntus and Debian 13, too). Library dependencies are worked out by
+    # dpkg-shlibdeps; the Qt platform plugins are loaded at runtime, so
+    # shlibdeps can't see them and they're added by hand.
     set(CPACK_PACKAGE_NAME vcdplayer)
     set(CPACK_PACKAGE_VENDOR anto294)
     set(CPACK_PACKAGE_CONTACT "anto294 <anto294@users.noreply.github.com>")
