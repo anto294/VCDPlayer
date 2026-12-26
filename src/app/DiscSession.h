@@ -141,10 +141,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
 
   // mpv's playlist entry for the item loaded last (see onMpvEndFile()).
   int64_t currentEntryId_ = -1;
-  // Items in a row that mpv failed to open or play (see onMpvEndFile()),
-  // where the last one is, and whether the disc has waited since then.
+  // Items in a row that mpv failed to open or play (see onMpvEndFile()), and
+  // whether the disc has waited since the last one.
   int failedItemsInARow_ = 0;
-  int64_t currentLba_ = -1;
-  int64_t lastFailedLba_ = -1;
   bool waitedSinceFailure_ = false;
 };

@@ -225,7 +225,6 @@ void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeco
   // How far ahead mpv reads (its default is 1 second): enough of a margin
   // for a drive to get over a scratch or a seek without the video stalling.
   player_->setPropertyString("demuxer-readahead-secs", fromDrive_ ? QStringLiteral("15") : QStringLiteral("1"));
-  currentLba_ = lba;
   currentEntryId_ = player_->loadFile(QString::fromStdString(uri));
 }
 
@@ -301,15 +300,10 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // next item already (a timeout or a key press), and an earlier item's
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
-  // A menu that times out to itself over a picture that can't be read isn't
-  // a disc that can't, and is there to choose from: its picture doesn't
-  // count again, after a wait.
-  const bool sameAgain = failedItemsInARow_ > 0 && waitedSinceFailure_ && currentLba_ == lastFailedLba_ &&
-                         pbc_->state().kind == vcd::PbcEngine::State::Kind::Menu;
-  waitedSinceFailure_ = false;
-  lastFailedLba_ = currentLba_;
-  if (!sameAgain) failedItemsInARow_++;
-  if (failedItemsInARow_ > kMaxFailedItemsInARow) {
+  // Not in a menu, though, which is there to choose from with or without its
+  // picture: left alone, some go round for ever, a wait each time.
+  const bool openMenu = std::exchange(waitedSinceFailure_, false) && pbc_->isMenuWithWayOn();
+  if (++failedItemsInARow_ > kMaxFailedItemsInARow && !openMenu) {
     pbc_->onRemoteButton(vcd::RemoteButton::Stop);
     emit itemUnreadable();
     return;
