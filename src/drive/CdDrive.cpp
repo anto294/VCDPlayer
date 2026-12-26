@@ -210,9 +210,10 @@ class CdioSectorSource final : public SectorSource {
     DiscError::Code code = errorCode(sense);
     // A DVD, which isn't read like this. (On a CD, it's a scratch more or
     // less: the last sectors of a track that was recorded by itself.) Or an
-    // audio CD that starts with silence: see readDrive().
+    // audio CD that starts with silence; not to be asked of a drive that is
+    // in trouble, which may take its time to answer.
     const bool dvd = sense.key == CDIO_MMC_SENSE_KEY_ILLEGAL_REQUEST && isNotACd(cdio_.get());
-    if (dvd || (sense.key == 0 && cdio_ && isAudioCd(cdio_.get()))) code = DiscError::Code::WrongKindOfDisc;
+    if (dvd || (onlyZeros_ && sense.key == 0 && isAudioCd(cdio_.get()))) code = DiscError::Code::WrongKindOfDisc;
     char reason[32] = "";
     if (sense.key != 0) {
       std::snprintf(reason, sizeof(reason), " (sense %X/%02X/%02X)", sense.key, sense.asc, sense.ascq);
@@ -228,6 +229,7 @@ class CdioSectorSource final : public SectorSource {
   bool readDrive(int64_t lba, int64_t n, uint8_t* out) {
     const auto size = static_cast<size_t>(n * kSectorSize);
     std::memset(out, 0, size);
+    onlyZeros_ = false;
 #ifdef __APPLE__
     dk_cd_read_t request{};
     request.offset = static_cast<uint64_t>(lba) * kCDSectorSizeWhole;
@@ -249,7 +251,8 @@ class CdioSectorSource final : public SectorSource {
     // sync pattern and address at least.
     for (int64_t i = 0; i < n; i++) {
       const uint8_t* sector = out + i * kSectorSize;
-      if (std::all_of(sector, sector + kSyncHeaderSize, [](uint8_t b) { return b == 0; })) return false;
+      onlyZeros_ = std::all_of(sector, sector + kSyncHeaderSize, [](uint8_t b) { return b == 0; });
+      if (onlyZeros_) return false;
     }
     return true;
   }
@@ -282,6 +285,7 @@ class CdioSectorSource final : public SectorSource {
   std::string source_;
   std::shared_ptr<const std::atomic<bool>> cancelled_;
   bool isImage_;
+  bool onlyZeros_ = false;  // the last command succeeded, by its own account, but a sector of it is empty
   CdioHandle cdio_;
 #ifdef __APPLE__
   int fd_ = -1;  // libcdio has no way to read raw sectors here
