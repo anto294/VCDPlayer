@@ -143,6 +143,9 @@ class MainWindow : public QMainWindow {
   void setRemoteVisible(bool visible);
   void updateOverlayPositions();
   void updateWindowTitle();
+  // Size, position and maximized state, for the next launch. In full screen
+  // the ones from before it, saved on the way in, stay.
+  void saveWindowGeometry();
   void onMpvPropertyChanged(const QString& name, const QVariant& value);
   void setupMpris();
   // Pushes playback status / disc / volume to MPRIS (no-op without it).

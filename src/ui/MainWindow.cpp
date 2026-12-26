@@ -215,6 +215,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   // Restores the last session's size/position (and maximized state) over
   // the default above; a no-op on first launch.
   restoreGeometry(QSettings().value(QStringLiteral("window/geometry")).toByteArray());
+  // Not full screen, though, if that's how it was closed: it takes more than
+  // the window's state (toggleFullscreen()), and would be a surprise.
+  setWindowState(windowState() & ~Qt::WindowFullScreen);
   setAcceptDrops(true);
 
   renderBackendSetting_ = QSettings().value(QStringLiteral("renderBackend"), QStringLiteral("auto")).toString();
@@ -272,6 +275,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   auto* central = new QWidget(this);
   setCentralWidget(central);
+  // Only filled in full screen, see toggleFullscreen().
+  QPalette black = central->palette();
+  black.setColor(QPalette::Window, Qt::black);
+  central->setPalette(black);
   // Video and panel sit side by side, never overlapping — the video always
   // gets every pixel not spoken for by the panel or its toggle button.
   // toggleRailSpacer_ reserves a slot for panelToggleButton_ between the
@@ -992,11 +999,14 @@ void MainWindow::applyZoom(ZoomDirection direction) {
 
 void MainWindow::toggleFullscreen() {
   const bool goingFullscreen = !isFullScreen();
-  if (goingFullscreen) {
-    showFullScreen();
-  } else {
-    showNormal();
-  }
+  saveWindowGeometry();
+  // Not showFullScreen() and showNormal(), which forget that the window was
+  // maximized.
+  setWindowState(windowState() ^ Qt::WindowFullScreen);
+  // The video and black around it, edge to edge.
+  const int margin = goingFullscreen ? 0 : kWindowMargin;
+  centralWidget()->layout()->setContentsMargins(margin, margin, margin, margin);
+  centralWidget()->setAutoFillBackground(goingFullscreen);
   menuBar()->setVisible(!goingFullscreen);
   panelToggleButton_->setVisible(!goingFullscreen);
   setRemoteVisible(!goingFullscreen && showRemote_);
@@ -1322,7 +1332,7 @@ void MainWindow::setupMpris() {
   mpris_ = new Mpris(this);
   mpris_->positionSeconds = [this]() { return player_->getProperty("time-pos").toDouble(); };
   connect(mpris_, &Mpris::raiseRequested, this, [this]() {
-    if (isMinimized()) showNormal();
+    setWindowState(windowState() & ~Qt::WindowMinimized);
     raise();
     activateWindow();
   });
@@ -1365,10 +1375,14 @@ void MainWindow::updateMpris() {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
   saveResumePoint();
-  QSettings settings;
-  settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
-  settings.setValue(QStringLiteral("volume"), player_->getProperty("volume").toDouble());
+  saveWindowGeometry();
+  QSettings().setValue(QStringLiteral("volume"), player_->getProperty("volume").toDouble());
   QMainWindow::closeEvent(event);
+}
+
+void MainWindow::saveWindowGeometry() {
+  if (isFullScreen()) return;
+  QSettings().setValue(QStringLiteral("window/geometry"), saveGeometry());
 }
 
 void MainWindow::resizeEvent(QResizeEvent* event) {
