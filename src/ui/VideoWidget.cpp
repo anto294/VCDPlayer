@@ -3,7 +3,6 @@
 #include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QResizeEvent>
 
 #include "../mpv/MpvPlayer.h"
 
@@ -16,17 +15,17 @@ VideoWidget::VideoWidget(MpvPlayer* player, QWidget* parent) : QWidget(parent), 
   player_->initRenderContext();
 }
 
-void VideoWidget::resizeEvent(QResizeEvent* event) {
-  QWidget::resizeEvent(event);
-  const qreal dpr = devicePixelRatioF();
-  const QSize physicalSize = event->size() * dpr;
-  if (physicalSize.isEmpty()) return;
-  frame_ = QImage(physicalSize, QImage::Format_RGB32);
-  frame_.setDevicePixelRatio(dpr);
-  frame_.fill(Qt::black);
-}
-
 void VideoWidget::paintEvent(QPaintEvent*) {
+  // As many pixels as the screen has for the widget, which changes with its
+  // size and with the screen's scale: on being moved to another one, say.
+  const qreal dpr = devicePixelRatioF();
+  const QSize pixels = size() * dpr;
+  if (frame_.size() != pixels || frame_.devicePixelRatio() != dpr) {
+    frame_ = QImage(pixels, QImage::Format_RGB32);
+    frame_.setDevicePixelRatio(dpr);
+    frame_.fill(Qt::black);
+  }
+
   QPainter painter(this);
   if (frame_.isNull() || !player_->hasVideo()) {
     painter.fillRect(rect(), Qt::black);
