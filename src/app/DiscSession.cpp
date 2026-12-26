@@ -201,6 +201,7 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
 
 void DiscSession::start() {
   onUserActed();
+  places_.onStart();
   if (pbc_) pbc_->start();
 }
 
@@ -246,6 +247,7 @@ bool DiscSession::hasRested() const {
 
 bool DiscSession::resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds) {
   onUserActed();
+  places_.onStart();
   return pbc_ && pbc_->resume(point, startSeconds);
 }
 
@@ -275,6 +277,7 @@ void DiscSession::stop() {
   player_->command({"stop"});
   currentEntryId_ = -1;
   heldEnd_.reset();
+  places_.onUnloaded();
 }
 
 bool DiscSession::showsStill() const {
@@ -328,8 +331,10 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   const bool over = player_->getProperty("eof-reached").toBool();
   if (over != value.toBool()) return;  // it changed again, which is on its way
   if (!over) {
+    // If it was over: a seek back.
     heldEnd_.reset();
-    pbc_->onPlayingAgain();  // if it was over: a seek back
+    places_.onPlayingAgain();
+    pbc_->onPlayingAgain();
     return;
   }
   // Or it ended where it started, whatever its length is said to be: with no
@@ -346,6 +351,7 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
 
 void DiscSession::itemOver(vcd::PbcEngine::ItemEnd how) {
   const int64_t entryId = currentEntryId_;
+  if (how != vcd::PbcEngine::ItemEnd::Unplayable) places_.onOver();
   pbc_->onEof(how);
   const bool loadedAnother = currentEntryId_ >= 0 && currentEntryId_ != entryId;
   if (how != vcd::PbcEngine::ItemEnd::Unplayable || loadedAnother) return;
@@ -358,8 +364,8 @@ void DiscSession::itemFailed(vcd::PbcEngine::ItemEnd how) {
   checkDisc();
 }
 
-void DiscSession::onMpvFileLoaded() {
-  if (!player_->isOnLoadedFile()) return;  // it's about the file before
+void DiscSession::onMpvFileLoaded(qint64 playlistEntryId) {
+  if (playlistEntryId != currentEntryId_) return;  // see onMpvEndFile()
   failures_ = {};
   places_.onOpened();
 }

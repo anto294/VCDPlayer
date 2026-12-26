@@ -972,9 +972,9 @@ QVariantList withoutDisc(QVariantList list, const QString& path) {
 }  // namespace
 
 void MainWindow::saveResumePoint() {
-  // While it's being asked whether to resume it, the disc hasn't started:
-  // what was saved still holds.
-  if (!session_->disc() || discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading)) return;
+  // Until something plays, what was saved still holds: it's being asked for,
+  // or just being opened, or can't be read.
+  if (!session_->disc() || !session_->hasPlayed()) return;
   const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
   if (const std::optional<vcd::Place> place = session_->place(); place && place->isWorthKeeping()) {

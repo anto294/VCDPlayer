@@ -78,22 +78,49 @@ TEST(place_in_a_video) {
 }
 
 TEST(place_in_a_video_that_is_damaged_at_its_end) {
-  // Its length isn't known, but its size is: 45000 sectors, 600 seconds.
+  // Its length isn't known, and its size is only a hint: 45000 sectors are
+  // some 600 seconds.
   Tracker t;
   t.play(4, 300);
   CHECK(t.kept());
-  t.onPosition(590);
+  for (const double at : {590.0, 900.0}) {
+    t.onPosition(at);
+    CHECK(t.kept());
+  }
+  t.onOver();
   CHECK(!t.kept());
-  // From a chapter in the middle of it on, which it's all there is to.
+  // From a chapter in the middle of a video on, a minute before its end.
   vcd::PbcEngine::ResumePoint p;
-  p.streamLba = 400000 + 22500;
-  p.streamSectors = 22500;
+  p.streamLba = 300000 + 40500;
+  p.streamSectors = 4500;
   t.onLoading(p, 0);
   t.onOpened();
-  t.onPosition(200);
-  CHECK(t.kept());
-  t.onPosition(280);
+  t.onPosition(40);
   CHECK(!t.kept());
+}
+
+TEST(no_place_at_the_very_end_of_a_video) {
+  // It's over, but the disc only waits there for a key.
+  Tracker t;
+  t.play(2, 600);
+  t.onOver();
+  CHECK(!t.kept());
+  t.onPlayingAgain();
+  t.onPosition(100);
+  CHECK(t.kept());
+  t.onOver();
+  t.stopUnasked();  // a film of two discs: the second is put in
+  CHECK(!t.kept());
+}
+
+TEST(no_place_in_a_video_that_had_to_go) {
+  // Next, to a list that has nothing to show.
+  Tracker t;
+  t.play(2, 300);
+  t.onUserActed();
+  t.onState(Kind::Playing);
+  t.onUnloaded();
+  CHECK(!t.place());
 }
 
 TEST(no_place_in_a_menu_or_at_the_end) {
@@ -145,6 +172,7 @@ TEST(place_before_a_run_of_failures) {
   CHECK(!t.place());
   t.play(3, 100);
   CHECK_EQ(t.at(), 3);
+  CHECK(t.hasPlayed());
   // One that can be read ends it, too.
   t.load(4);
   t.onFailed();
@@ -154,11 +182,32 @@ TEST(place_before_a_run_of_failures) {
 
 TEST(disc_watched_to_its_unreadable_last_video) {
   Tracker t;
+  t.onStart();
   t.play(3, 600, 300);
   t.load(4);
   t.onFailed();
   t.onState(Kind::End);
   CHECK(!t.kept());
+  CHECK(t.hasPlayed());  // so that isn't the place known from before
+}
+
+TEST(nothing_has_played_yet) {
+  // What's known from before holds until then, however little it says.
+  Tracker t;
+  CHECK(!t.hasPlayed());
+  t.onStart();
+  t.load(2, 20);
+  CHECK(!t.hasPlayed());
+  t.onFailed();
+  t.onState(Kind::End);
+  CHECK(!t.hasPlayed());
+  t.onUserActed();
+  t.onStart();
+  t.load(2);
+  t.onOpened();
+  CHECK(t.hasPlayed());
+  t.onStart();  // from its beginning, or a place, once more
+  CHECK(!t.hasPlayed());
 }
 
 TEST(place_where_a_video_breaks_off) {
@@ -181,11 +230,30 @@ TEST(place_where_a_video_breaks_off) {
   t.stopUnasked();
   CHECK_EQ(t.at(), 2);
   CHECK_EQ(t.seconds(), 300.0);
+  // Or to the disc's end, with nothing readable on the way.
+  t.play(2, 300);
+  t.onFailed();
+  t.load(3);
+  t.onFailed();
+  t.onState(Kind::End);
+  CHECK_EQ(t.at(), 2);
+  CHECK(t.kept());
   // Or there's nothing more: an image that is cut short has been seen, then.
   t.play(2, 300);
   t.onFailed();
   t.onState(Kind::End);
   CHECK(!t.place());
+}
+
+TEST(going_back_in_a_video_that_broke_off) {
+  Tracker t;
+  t.play(2, 300);
+  t.onFailed();
+  t.onPlayingAgain();
+  t.onPosition(100);
+  CHECK_EQ(t.seconds(), 100.0);
+  t.onPosition(200);
+  CHECK_EQ(t.seconds(), 200.0);
 }
 
 TEST(place_after_a_menu_that_cannot_be_read) {
@@ -217,7 +285,14 @@ TEST(place_of_a_disc_that_was_cut_short) {
   t.stopUnasked();
   CHECK_EQ(t.at(), 2);
   CHECK(t.kept());
-  // Until something plays: the same place, to begin with.
+  // Until the disc is started over, if only to a menu without a picture...
+  Tracker other;
+  other.play(2, 300);
+  other.stopUnasked();
+  other.onStart();
+  other.menu(/*picture=*/false);
+  CHECK(!other.place());
+  // ...or something plays: the same place, to begin with.
   t.load(2, 599);
   CHECK(!t.place()->cutShort);
   CHECK(!t.kept());

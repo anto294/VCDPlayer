@@ -87,7 +87,7 @@ class MpvPlayer : public QObject {
   void propertyChanged(const QString& name, const QVariant& value);
   // playlistEntryId: the entry that ended (see loadFile()).
   void endFile(int reason, qint64 playlistEntryId);
-  void fileLoaded();
+  void fileLoaded(qint64 playlistEntryId);
   // Playback goes on from another position: after a seek, or in a new file.
   void playbackRestarted();
   void logMessage(const QString& text);
@@ -107,6 +107,7 @@ class MpvPlayer : public QObject {
   mpv_render_context* renderCtx_ = nullptr;
   RenderBackend backend_ = RenderBackend::Software;
   bool voConfigured_ = false;
+  qint64 startedEntryId_ = -1;  // the playlist entry that mpv's events are about
 
   // Only used for RenderBackend::OpenGL: an offscreen context/surface mpv
   // renders into, read back into the same CPU pixel buffer the software

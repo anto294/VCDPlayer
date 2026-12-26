@@ -12,11 +12,13 @@ namespace vcd {
 // items, with the lists around it.
 struct Place {
   PbcEngine::ResumePoint point;
-  double seconds = 0;     // how far into the item
-  double length = 0;      // of the item, or a fair guess
-  bool isVideo = false;   // rather than a picture or clip of the disc's menus
-  bool opened = false;    // the item plays, or has
-  bool cutShort = false;  // the disc was stopped there, but not by the user
+  double seconds = 0;         // how far into the item
+  double length = 0;          // of the item
+  bool lengthIsKnown = true;  // or else that's a guess from its size
+  bool isVideo = false;       // rather than a picture or clip of the disc's menus
+  bool opened = false;        // the item plays, or has
+  bool over = false;          // it has, to its end
+  bool cutShort = false;      // the disc was stopped there, but not by the user
 
   // Whether it's worth going back to. Who leaves a video in its first or last
   // moments, or a short one, has seen what there is to see. But if it wasn't
@@ -30,11 +32,18 @@ class PlaceTracker {
   PlaceTracker() = default;
   explicit PlaceTracker(std::map<int, StreamRef> videos) : videos_(std::move(videos)) {}
 
+  // The disc is started, from its beginning or from a place.
+  void onStart() { played_ = false; }
   // An item is about to be opened, to play from `seconds` into it. No point:
   // it belongs to a menu (see PbcEngine::resumePoint()).
   void onLoading(const std::optional<PbcEngine::ResumePoint>& point, double seconds);
   void onOpened();
   void onPosition(double seconds);
+  // It has played to its end; and the user has gone back in it.
+  void onOver();
+  void onPlayingAgain();
+  // It was stopped to make room for nothing.
+  void onUnloaded() { current_.reset(); }
   // The item couldn't be opened, or not be read to its end.
   void onFailed();
   // Any change of the disc's state.
@@ -50,12 +59,18 @@ class PlaceTracker {
   // the first of them: the disc hasn't really got any further.
   std::optional<Place> place() const;
 
+  // Whether anything could be opened since the start. Until then, a place
+  // known from before still holds.
+  bool hasPlayed() const { return played_; }
+
  private:
   std::map<int, StreamRef> videos_;
   std::optional<Place> current_;   // in the item loaded last
   std::optional<Place> failed_;    // in the first that failed since one was opened
+  bool othersFailed_ = false;      // and so did some after it
   std::optional<Place> cutShort_;  // where the disc was cut short, until something plays again
   bool playing_ = false;           // rather than in a menu, at its end, or stopped
+  bool played_ = false;            // see hasPlayed()
 };
 
 }  // namespace vcd

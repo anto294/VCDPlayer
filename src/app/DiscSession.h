@@ -77,6 +77,9 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // Resume support: where the disc is, to be saved, and handed back to
   // resume() on a later open.
   std::optional<vcd::Place> place() const { return places_.place(); }
+  // Whether anything of the disc could be played since start() or resume().
+  // Until then, a place saved before still holds.
+  bool hasPlayed() const { return places_.hasPlayed(); }
   bool resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds);
 
  signals:
@@ -174,7 +177,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
     bool menuOpen = false;  // there was a menu to choose from in the meantime
   };
   Failures failures_;
-  void onMpvFileLoaded();
+  void onMpvFileLoaded(qint64 playlistEntryId);
   void onUserActed();
 
   // Looks for the disc, and stops playback if it's gone, or sees to it that

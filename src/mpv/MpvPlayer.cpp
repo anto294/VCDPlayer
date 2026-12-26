@@ -382,8 +382,10 @@ void MpvPlayer::processMpvEvents() {
         emit logMessage(QString("end-file error: %1").arg(mpv_error_string(endFileEvent->error)));
       }
       emit endFile(static_cast<int>(endFileEvent->reason), endFileEvent->playlist_entry_id);
+    } else if (event->event_id == MPV_EVENT_START_FILE) {
+      startedEntryId_ = static_cast<mpv_event_start_file*>(event->data)->playlist_entry_id;
     } else if (event->event_id == MPV_EVENT_FILE_LOADED) {
-      emit fileLoaded();
+      emit fileLoaded(startedEntryId_);
     } else if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
       emit playbackRestarted();
     } else if (event->event_id == MPV_EVENT_LOG_MESSAGE) {
