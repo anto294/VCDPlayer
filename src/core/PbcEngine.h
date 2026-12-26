@@ -101,6 +101,8 @@ class PbcEngine {
   // Whether the current node is a menu there's a way on from: a choice, or
   // Next, Previous or Return.
   bool isMenuWithWayOn() const;
+  // Whether the current node is a menu with something to choose.
+  bool canChoose() const;
 
   // Whether the disc is about to go on by itself, after a wait of its own:
   // between two pictures of a slide show, or before a menu times out. Pause

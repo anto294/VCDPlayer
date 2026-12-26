@@ -16,13 +16,20 @@ constexpr int64_t kStillMs = 1000;
 // How long a digit of a menu number waits for the next one.
 constexpr int64_t kDigitEntryMs = 1500;
 
+// Whether a selection node has something to choose. Its choices may all be
+// disabled.
+bool hasChoices(const PsdDescriptor& d) {
+  return std::any_of(d.choices.begin(), d.choices.end(),
+                     [](const PsdOfs& choice) { return choice.kind == PsdOfs::Kind::Offset; });
+}
+
 // Where a selection node goes when nobody picks anything. Discs routinely
 // use nos=0 selection nodes with totime=0 as "play this, then go there", and
 // point only timeoutOfs (not nextOfs) at the follow-up list.
 std::optional<int64_t> timeoutTarget(const PsdDescriptor& d) {
   PsdOfs target = d.timeoutOfs;
   if (target.kind != PsdOfs::Kind::Offset) target = d.defaultOfs;
-  if (target.kind != PsdOfs::Kind::Offset && d.choices.empty()) target = d.nextOfs;
+  if (target.kind != PsdOfs::Kind::Offset && !hasChoices(d)) target = d.nextOfs;
   if (target.kind != PsdOfs::Kind::Offset) return std::nullopt;
   return target.byteOffset;
 }
@@ -33,7 +40,7 @@ std::optional<int64_t> timeoutTarget(const PsdDescriptor& d) {
 int selectionPlays(const PsdDescriptor& d) {
   const int loop = static_cast<int>(static_cast<unsigned>(d.loop) & 0x7fu);
   if (loop > 0) return loop;
-  return d.choices.empty() && timeoutTarget(d) ? 1 : kPlayForever;
+  return !hasChoices(d) && timeoutTarget(d) ? 1 : kPlayForever;
 }
 
 }  // namespace
@@ -336,7 +343,7 @@ void PbcEngine::selectionItemOver(ItemEnd how) {
   // the time to choose may be all in the item, with no wait after it.
   int64_t playsMs = 0;
   if (how == ItemEnd::Still) playsMs = left * kStillMs;
-  if (how == ItemEnd::Unplayable && !currentDescriptor_->choices.empty()) playsMs = (left + 1) * kStillMs;
+  if (how == ItemEnd::Unplayable && canChoose()) playsMs = (left + 1) * kStillMs;
   startSelectionWait(playsMs);
 }
 
@@ -579,6 +586,10 @@ bool PbcEngine::isMenuWithWayOn() const {
          std::any_of(d.choices.begin(), d.choices.end(), leads);
 }
 
+bool PbcEngine::canChoose() const {
+  return currentDescriptor_ && currentDescriptor_->type == PsdType::Selection && hasChoices(*currentDescriptor_);
+}
+
 void PbcEngine::notify() {
   if (onStateChanged) onStateChanged(state());
 }
@@ -588,7 +599,7 @@ PbcEngine::State PbcEngine::state() const {
   if (ended_) return State{State::Kind::End, 0};
   if (plainTrack_) return State{State::Kind::Playing, 0};
   if (!currentDescriptor_) return State{State::Kind::Loading, 0};
-  if (currentDescriptor_->type == PsdType::Selection && !currentDescriptor_->choices.empty()) {
+  if (canChoose()) {
     return State{State::Kind::Menu, static_cast<int>(currentDescriptor_->choices.size()), currentDescriptor_->bsn};
   }
   return State{State::Kind::Playing, 0};

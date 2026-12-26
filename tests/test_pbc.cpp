@@ -861,6 +861,27 @@ TEST(no_resume_point_in_a_play_list_that_is_over) {
   CHECK(!e.engine.resumePoint().has_value());
 }
 
+TEST(menu_with_every_choice_disabled) {
+  // Nothing to choose: it's no menu, and doesn't stay for ever either.
+  for (const std::vector<uint16_t>& choices : {std::vector<uint16_t>{}, {PsdBuilder::kNone, 0xfffe}}) {
+    for (const int item : {2, 99}) {  // 99: not on the disc
+      PsdBuilder b;
+      b.selection(0, {.item = item, .choices = choices, .totime = 10, .loop = 0, .next = PsdBuilder::slot(1)});
+      b.selection(1, {.item = 3, .choices = {PsdBuilder::kNone, PsdBuilder::slot(0)}});
+      Engine e(b);
+      e.engine.start();
+      CHECK(!e.engine.canChoose());
+      CHECK(e.engine.state().kind == Kind::Playing);
+      if (item == 2) e.engine.onEof();
+      e.host.fire(TimerId::Navigation);
+      CHECK_EQ(e.host.lastTrack(), 3);
+      CHECK(e.engine.canChoose());
+      CHECK(e.engine.state().kind == Kind::Menu);
+      CHECK_EQ(e.engine.state().choiceCount, 2);
+    }
+  }
+}
+
 TEST(menu_with_a_way_on) {
   PsdBuilder b;
   b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(1)}});
