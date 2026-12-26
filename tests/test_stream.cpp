@@ -131,6 +131,29 @@ TEST(stream_gets_past_long_damage_with_few_tries) {
   for (int s = 400 + 32; s < 1000; s++) CHECK(sectorIsGood(data, s));  // at most 32 good ones passed over
 }
 
+TEST(stream_gets_past_scattered_damage_with_few_tries) {
+  // A scratch across the disc, back at every turn, for 40 seconds of video.
+  test::FakeDrive drive(patternDisc(kFirst + 4000));
+  for (int s = 500; s < 3500; s += 10) drive.unreadable.insert(kFirst + s);
+  vcd::DiscStream stream(drive.image(), kFirst, 4000);
+  int64_t last = -1;
+  const std::string data = readAll(stream, 65536, &last);
+  CHECK_EQ(last, int64_t{0});
+  CHECK_EQ(data.size(), static_cast<size_t>(4000 * kPayload));
+  CHECK(drive.failedReads <= 90);  // of the 300, and twice for each if it's come upon unawares
+  for (int s = 0; s < 500; s++) CHECK(sectorIsGood(data, s));
+  for (int s = 3500 + 32; s < 4000; s++) CHECK(sectorIsGood(data, s));
+  // Where it's all clear again, it's read many at a time.
+  CHECK(drive.reads < 1400);
+
+  // Few and far between, they cost nothing but themselves.
+  test::FakeDrive other(patternDisc(kFirst + 1000));
+  for (int s = 0; s < 1000; s += 50) other.unreadable.insert(kFirst + s);
+  vcd::DiscStream good(other.image(), kFirst, 1000);
+  const std::string rest = readAll(good, 65536);
+  for (int s = 0; s < 1000; s++) CHECK(s % 50 == 0 ? sectorIsZero(rest, s) : sectorIsGood(rest, s));
+}
+
 TEST(stream_ends_when_nothing_more_can_be_read) {
   // Not every drive says there's no disc in it any more, and one that does is
   // asked again for 2 seconds: it may not have noticed it yet.

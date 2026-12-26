@@ -60,7 +60,8 @@ class DiscStream {
   // Damaged stretch being read through, in sectors of this stream.
   int64_t damageStart_ = -1;  // where it starts, -1 = not in one
   int64_t nextTry_ = 0;       // sectors before this one aren't worth trying
-  int64_t skip_ = 0;          // how many to pass over if the next try fails too
+  int64_t skip_ = 0;          // how many to pass over if the next try fails too; 0 = no damage around here
+  int64_t goodInARow_ = 0;    // sectors read since the last that couldn't be
 
   DrivePatience patience_;
 };

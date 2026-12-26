@@ -19,6 +19,9 @@ constexpr int64_t kDriveSectorsPerRead = 16;
 // damage goes on, the more sectors are passed over before the next try, up
 // to kMaxSkip (under half a second of video)...
 constexpr int64_t kMaxSkip = 32;
+// ...until this many in a row have been read. A scratch that runs across the
+// disc comes back with its every turn, 9 to 21 sectors...
+constexpr int64_t kAllClear = 32;
 // ...and past this much of it (10 seconds) the stream ends: there's nothing
 // left to play here.
 constexpr int64_t kMaxDamage = 750;
@@ -39,6 +42,7 @@ bool DiscStream::seek(int64_t offset) {
     damageStart_ = -1;
     nextTry_ = 0;
     skip_ = 0;
+    goodInARow_ = 0;
   }
   pos_ = offset;
   return true;
@@ -80,7 +84,7 @@ std::vector<uint8_t> DiscStream::readWhenReady(int64_t lba, int64_t count) {
 }
 
 bool DiscStream::readSectors(int64_t first, int64_t count, std::vector<uint8_t>* out) {
-  if (damageStart_ < 0) {
+  if (skip_ == 0) {
     try {
       *out = readWhenReady(lba_ + first, count);
       return true;
@@ -98,9 +102,10 @@ bool DiscStream::readSectors(int64_t first, int64_t count, std::vector<uint8_t>*
       const std::vector<uint8_t> payload = readWhenReady(lba_ + i, 1);
       std::memcpy(out->data() + (i - first) * kForm2DataSize, payload.data(), kForm2DataSize);
       damageStart_ = -1;
-      skip_ = 0;
+      if (++goodInARow_ >= kAllClear) skip_ = 0;
     } catch (const DiscError& e) {
       if (!isScratch(e)) return false;
+      goodInARow_ = 0;
       if (damageStart_ < 0) damageStart_ = i;
       if (i - damageStart_ >= kMaxDamage) return false;
       nextTry_ = i + 1 + skip_;
