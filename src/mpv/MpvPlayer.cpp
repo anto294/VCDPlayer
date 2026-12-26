@@ -315,6 +315,12 @@ int64_t MpvPlayer::loadFile(const QString& uri) {
   return id;
 }
 
+bool MpvPlayer::atEndOfFile() const {
+  // playlist-playing-pos is -1 while mpv is still leaving the file that
+  // loadfile replaced, whose eof-reached this would be.
+  return getProperty("eof-reached").toBool() && getProperty("playlist-playing-pos").toInt() >= 0;
+}
+
 void MpvPlayer::setPropertyString(const QString& name, const QString& value) {
   const QByteArray n = name.toUtf8();
   const QByteArray v = value.toUtf8();

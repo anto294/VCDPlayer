@@ -251,8 +251,10 @@ void DiscSession::cancelAllTimeouts() {
 void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& value) {
   // An item playing to its end: eof-reached, not end-file, because of
   // keep-open=yes (see MpvPlayer's constructor). It goes back to false
-  // when the next item loads, so each item reports its end once.
-  if (name == QStringLiteral("eof-reached") && value.toBool() && pbc_) pbc_->onEof();
+  // when the next item loads, so each item reports its end once. It reaches
+  // us queued, though: if a key press has made the engine load another item
+  // meanwhile, the end of the one before must not skip that.
+  if (name == QStringLiteral("eof-reached") && value.toBool() && pbc_ && player_->atEndOfFile()) pbc_->onEof();
 }
 
 void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {

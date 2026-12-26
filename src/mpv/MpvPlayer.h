@@ -69,6 +69,10 @@ class MpvPlayer : public QObject {
   // `loadfile uri`: returns the new playlist entry's id, the one its
   // endFile() will carry, or -1 if mpv refused the command.
   int64_t loadFile(const QString& uri);
+  // Whether the file loaded last is the one mpv is on, and has played to its
+  // end. An "eof-reached" change on its own doesn't say so: it's delivered
+  // queued, and may be about the file before.
+  bool atEndOfFile() const;
   void setPropertyString(const QString& name, const QString& value);
   void setPropertyFlag(const QString& name, bool value);
   void setPropertyDouble(const QString& name, double value);
