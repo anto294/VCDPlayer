@@ -77,7 +77,8 @@ void PlaceTracker::onState(PbcEngine::State::Kind state) {
   // if it couldn't even be opened: that's no end, the disc is as good as cut
   // short there.
   if (!playing_ && failed_ && failed_->opened && !othersFailed_) failed_.reset();
-  if (state == Kind::End && failed_ && failed_->isWorthKeeping()) onCutShort();
+  const bool takenUpThere = failed_ && !failed_->opened && failed_->seconds > 0;
+  if (state == Kind::End && failed_ && (takenUpThere || failed_->isWorthKeeping())) onCutShort();
 }
 
 void PlaceTracker::onUserActed() { failed_.reset(); }

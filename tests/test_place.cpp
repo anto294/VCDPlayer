@@ -125,14 +125,17 @@ TEST(place_in_a_video_played_from_a_chapter_on) {
 }
 
 TEST(place_in_the_only_video_that_cannot_be_opened) {
-  Tracker t;
-  t.onStart();
-  t.load(2, 300);
-  t.onFailed();
-  t.onState(Kind::End);
-  t.onUserActed();  // Play, once more
-  CHECK_EQ(t.seconds(), 300.0);
-  CHECK(t.place()->cutShort);
+  for (const double from : {300.0, 20.0}) {
+    Tracker t;
+    t.onStart();
+    t.load(2, from);
+    t.onFailed();
+    t.onState(Kind::End);
+    t.onUserActed();  // Play, once more
+    CHECK_EQ(t.seconds(), from);
+    CHECK(t.kept());
+    CHECK(t.place()->cutShort);
+  }
 }
 
 TEST(no_place_at_the_very_end_of_a_video) {
