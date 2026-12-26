@@ -418,6 +418,16 @@ TEST(going_somewhere_under_pause_ends_it) {
     e.host.fire(TimerId::Navigation);
     CHECK_EQ(e.host.lastTrack(), key == RemoteButton::Next ? 3 : 2);
   }
+  // Getting there because the item ended under Pause is another matter.
+  b.playlist(3, {.items = {2}, .next = PsdBuilder::slot(2)});
+  Engine paused(b, PsdBuilder::lot(PsdBuilder::slot(3)));
+  paused.engine.start();
+  paused.engine.onRemoteButton(RemoteButton::Pause);
+  paused.engine.onEof();
+  CHECK(paused.engine.state().kind == Kind::Menu);
+  CHECK(!paused.engine.isWaiting());
+  paused.engine.onRemoteButton(RemoteButton::Play);
+  CHECK(paused.engine.isWaiting());
 }
 
 TEST(going_back_in_an_item_puts_off_what_follows_it) {

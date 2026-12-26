@@ -53,6 +53,7 @@ bool PbcEngine::pbcAvailable() const { return !lot_.empty() && !psd_.empty(); }
 void PbcEngine::start() {
   ended_ = false;
   stopped_ = false;
+  paused_ = false;
   immediateJumps_ = 0;
   currentDescriptor_.reset();
   plainTrack_.reset();
@@ -88,7 +89,6 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
-  paused_ = false;  // choosing where to go is as good as Play
   if (!byteOffset) {
     end();
     return;
@@ -132,6 +132,11 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
     leaveOnlyPicture();
     startSelectionWait();
   }
+}
+
+void PbcEngine::goToChosen(int64_t byteOffset) {
+  paused_ = false;
+  goTo(byteOffset);
 }
 
 void PbcEngine::playNextPlaylistItem() {
@@ -361,15 +366,15 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Next && d && d->nextOfs.kind == PsdOfs::Kind::Offset) {
-    goTo(d->nextOfs.byteOffset);
+    goToChosen(d->nextOfs.byteOffset);
     return;
   }
   if (btn == RemoteButton::Prev && d && d->prevOfs.kind == PsdOfs::Kind::Offset) {
-    goTo(d->prevOfs.byteOffset);
+    goToChosen(d->prevOfs.byteOffset);
     return;
   }
   if (btn == RemoteButton::Return && d && d->returnOfs.kind == PsdOfs::Kind::Offset) {
-    goTo(d->returnOfs.byteOffset);
+    goToChosen(d->returnOfs.byteOffset);
     return;
   }
   if (btn == RemoteButton::Play) {
@@ -412,7 +417,7 @@ void PbcEngine::commitTypedNumber() {
   const int index = number - d->bsn;
   if (index < 0 || index >= static_cast<int>(d->choices.size())) return;
   const PsdOfs& choice = d->choices[index];
-  if (choice.kind == PsdOfs::Kind::Offset) goTo(choice.byteOffset);
+  if (choice.kind == PsdOfs::Kind::Offset) goToChosen(choice.byteOffset);
 }
 
 void PbcEngine::end() {

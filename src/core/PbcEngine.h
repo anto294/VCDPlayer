@@ -147,6 +147,8 @@ class PbcEngine {
   };
 
   void goTo(std::optional<int64_t> byteOffset);
+  // The same because the user said so, which is as good as Play.
+  void goToChosen(int64_t byteOffset);
   // Returns false if the item can't be played (none, unknown, unresolved).
   bool playItemRef(const ItemRef& ref);
   // Playlist node: play its next item, or once all are done go to nextOfs.
