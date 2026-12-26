@@ -158,6 +158,18 @@ TEST(cue_in_a_windows_code_page) {
   CHECK_EQ(vcd::parseCue(dir.file("u.cue")).files.at(0), dir.file("Citt\xC3\xA0 \xE2\x80\x93 1.bin"));
 }
 
+#ifdef __linux__
+TEST(cue_and_image_named_in_the_same_code_page) {
+  // Unpacked without converting names: the file's name is the sheet's very
+  // bytes, which aren't UTF-8 (nor need they be Windows-1252).
+  test::TempDir dir;
+  const std::string bin = dir.file("") + "Citt\xE0.bin";
+  test::Image(20).save(bin);
+  test::writeText(dir.file("d.cue"), "FILE \"Citt\xE0.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n");
+  CHECK_EQ(vcd::parseCue(dir.file("d.cue")).files.at(0), bin);
+}
+#endif
+
 TEST(what_is_not_a_cue_sheet) {
   test::TempDir dir;
   test::Image(600).save(dir.file("disc.bin"));  // 1.4 MB: the image opened instead of its sheet

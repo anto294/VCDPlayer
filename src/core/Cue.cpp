@@ -5,6 +5,7 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -40,27 +41,6 @@ int sectorSizeFromMode(const std::string& mode) {
 std::string lowerAscii(std::string s) {
   for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return s;
-}
-
-// The FILE directive's name as written is tried first. If it doesn't exist
-// — typically a sheet made on Windows, where "DISC.BIN" also opens
-// disc.bin, or one carrying the ripping machine's absolute path
-// ("C:\rips\disc.bin") — fall back to the bare file name, matched
-// case-insensitively, next to the .cue itself.
-std::string resolveBinPath(const fs::path& cueDir, const std::string& fileName) {
-  const fs::path direct = cueDir / pathFromUtf8(fileName);
-  std::error_code ec;
-  if (fs::exists(direct, ec)) return pathToUtf8(direct);
-
-  const auto sep = fileName.find_last_of("/\\");
-  const std::string bareName = sep == std::string::npos ? fileName : fileName.substr(sep + 1);
-  const std::string wanted = lowerAscii(bareName);
-  for (const auto& entry : fs::directory_iterator(cueDir.empty() ? fs::path(".") : cueDir, ec)) {
-    if (entry.is_regular_file(ec) && lowerAscii(pathToUtf8(entry.path().filename())) == wanted) {
-      return pathToUtf8(entry.path());
-    }
-  }
-  return pathToUtf8(direct);  // not found: let the open fail with the name as written
 }
 
 bool isUtf8(const std::string& s) {
@@ -106,6 +86,40 @@ std::string windows1252ToUtf8(const std::string& s) {
   return out;
 }
 
+// The file called `fileName` in `dir`, or else one called the same but for
+// upper and lower case.
+std::optional<std::string> findFile(const fs::path& dir, const std::string& fileName) {
+  const fs::path direct = dir / pathFromUtf8(fileName);
+  std::error_code ec;
+  if (fs::exists(direct, ec)) return pathToUtf8(direct);
+  const std::string wanted = lowerAscii(fileName);
+  for (const auto& entry : fs::directory_iterator(dir.empty() ? fs::path(".") : dir, ec)) {
+    if (entry.is_regular_file(ec) && lowerAscii(pathToUtf8(entry.path().filename())) == wanted) {
+      return pathToUtf8(entry.path());
+    }
+  }
+  return std::nullopt;
+}
+
+// Where a FILE directive's image is. The name is looked for as written
+// first. If there's no such file, it's typically a sheet made on Windows:
+// "DISC.BIN" also opens disc.bin there; it may carry the ripping machine's
+// absolute path ("C:\\rips\\disc.bin"), of which the bare file name counts,
+// next to the .cue itself; and an accented name may be in the system's code
+// page, Windows-1252 in Western Europe, rather than UTF-8. (Not converted
+// up front: on Unix a file's name can be those same bytes.)
+std::string resolveBinPath(const fs::path& cueDir, const std::string& fileName) {
+  std::vector<std::string> names = {fileName};
+  if (!isUtf8(fileName)) names.push_back(windows1252ToUtf8(fileName));
+  for (const std::string& name : names) {
+    if (const std::optional<std::string> found = findFile(cueDir, name)) return *found;
+    const auto sep = name.find_last_of("/\\");
+    if (sep == std::string::npos) continue;
+    if (const std::optional<std::string> found = findFile(cueDir, name.substr(sep + 1))) return *found;
+  }
+  return pathToUtf8(cueDir / pathFromUtf8(names.back()));  // not found: let the open fail with the name as written
+}
+
 std::string trim(const std::string& s) {
   const auto start = s.find_first_not_of(" \t\r\n");
   if (start == std::string::npos) return "";
@@ -131,9 +145,6 @@ Disc parseCue(const std::string& cuePath) {
   // order mark; left in, it sits in front of the first "FILE" keyword and
   // the whole sheet parses as if it had no FILE directive at all.
   if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);
-  // Others save them in the system's code page, Windows-1252 in Western
-  // Europe, where an accented .bin name isn't valid UTF-8.
-  if (!isUtf8(text)) text = windows1252ToUtf8(text);
 
   // The file name is quoted when it has spaces, and may be left bare when
   // it hasn't (FILE DISC.BIN BINARY): group 1 or group 2 holds it.
