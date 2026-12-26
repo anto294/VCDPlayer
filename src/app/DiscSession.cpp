@@ -304,7 +304,7 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
     // Nothing but failures, going round and round: enough of that. Unless
     // there's a menu among them, which can come round as often as it likes:
     // it's there to choose from, with or without its picture.
-    if (!failures_.menuOpen) {
+    if (!failures_.menuOpen && !pbc_->canChoose()) {
       giveUp();
       return;
     }
