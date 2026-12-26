@@ -185,6 +185,10 @@ TEST(cue_whose_image_was_renamed) {
                                        vcd::pathFromUtf8(dir.file(name)));
   };
   CHECK(finds("\xE5\xBD\xB1\xE7\xA2\x9F.bin"));
+  // It may be the image of the other sheet that's there.
+  test::writeText(dir.file("other disc.cue"), sheet("whatever.bin"));
+  CHECK_DISC_ERROR(vcd::imageLayout(vcd::parseCue(dir.file("disc.cue"))), DiscError::Code::BinUnreadable);
+  std::filesystem::remove(vcd::pathFromUtf8(dir.file("other disc.cue")));
   // Two of them: neither, unless one is called like the sheet.
   test::Image(20).save(dir.file("other.bin"));
   CHECK_DISC_ERROR(vcd::imageLayout(vcd::parseCue(dir.file("disc.cue"))), DiscError::Code::BinUnreadable);

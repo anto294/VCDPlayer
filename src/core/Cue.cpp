@@ -127,18 +127,23 @@ std::string resolveBinPath(const fs::path& cueDir, const std::string& fileName) 
 
 // The image of a sheet for just one that isn't there by that name: renamed,
 // or named in another code page (a Chinese or Russian one, say). The .bin
-// called like the .cue, or else the only one next to it.
+// called like the .cue, or else the only one next to it, unless there's
+// another sheet that it may belong to.
 std::optional<std::string> findOnlyImage(const fs::path& cuePath) {
   const fs::path dir = cuePath.parent_path();
   const std::string stem = lowerAscii(pathToUtf8(cuePath.stem()));
   std::error_code ec;
   std::vector<fs::path> images;
+  int sheets = 0;
   for (const auto& entry : fs::directory_iterator(dir.empty() ? fs::path(".") : dir, ec)) {
-    if (!entry.is_regular_file(ec) || lowerAscii(pathToUtf8(entry.path().extension())) != ".bin") continue;
+    if (!entry.is_regular_file(ec)) continue;
+    const std::string extension = lowerAscii(pathToUtf8(entry.path().extension()));
+    if (extension == ".cue") sheets++;
+    if (extension != ".bin") continue;
     if (lowerAscii(pathToUtf8(entry.path().stem())) == stem) return pathToUtf8(entry.path());
     images.push_back(entry.path());
   }
-  if (images.size() != 1) return std::nullopt;
+  if (images.size() != 1 || sheets != 1) return std::nullopt;
   return pathToUtf8(images.front());
 }
 
