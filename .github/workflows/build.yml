@@ -148,6 +148,36 @@ jobs:
             "/DOutputName=VCDPlayer-windows-${{ matrix.arch }}-setup" packaging\windows\VCDPlayer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Installs it the way a user would, starts the program for a few
+      # seconds, and uninstalls it: catches missing DLLs and plugins (MSYS2's
+      # aren't in the way here), and .cue files left without the program
+      # that they opened with before.
+      - name: Check the installer and that the program starts
+        shell: pwsh
+        run: |
+          $cue = 'HKCU:\Software\Classes\.cue'
+          function Get-Cue { (Get-Item $cue -ErrorAction SilentlyContinue).GetValue('') }
+          New-Item $cue -Value 'Another.Player' -Force | Out-Null
+          $setup = "dist\VCDPlayer-windows-${{ matrix.arch }}-setup.exe"
+          foreach ($time in 'first', 'second') {
+            Start-Process $setup -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
+            if ((Get-Cue) -ne 'VCDPlayer.cue') { throw "after the $time installation .cue is $(Get-Cue)'s" }
+          }
+          $folder = "$env:LOCALAPPDATA\Programs\VCD Player"
+          $app = Start-Process "$folder\VCDPlayer.exe" -PassThru
+          Start-Sleep 6
+          if ($app.HasExited) { throw "VCDPlayer exited early (code $($app.ExitCode))" }
+          $app.Refresh()
+          echo "It runs: '$($app.MainWindowTitle)', version $((Get-Item $setup).VersionInfo.ProductVersion)"
+          Stop-Process $app
+          Wait-Process $app.Id -ErrorAction SilentlyContinue
+          # The uninstaller goes on in a copy of itself.
+          Start-Process "$folder\unins000.exe" -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          for ($i = 0; $i -lt 60 -and (Test-Path "$folder\VCDPlayer.exe"); $i++) { Start-Sleep 1 }
+          Start-Sleep 2
+          if (Test-Path "$folder\VCDPlayer.exe") { throw 'still installed' }
+          if ((Get-Cue) -ne 'Another.Player') { throw "after uninstalling .cue is '$(Get-Cue)'s" }
+
       - uses: actions/upload-artifact@v7
         with:
           name: VCDPlayer-windows-${{ matrix.arch }}-portable
