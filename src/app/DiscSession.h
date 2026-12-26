@@ -73,7 +73,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   bool resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds);
 
  signals:
-  void discLoaded(QString volumeId, bool pbcEnabled, int chapters);
+  void discLoaded(QString volumeId, bool pbcEnabled);
   // kind: vcd::PbcEngine::State::Kind converted to int (Loading=0, Playing=1, Menu=2, End=3, Stopped=4).
   // firstChoice: number of the first menu choice (choices are numbered
   // firstChoice .. firstChoice + choiceCount - 1).
@@ -81,6 +81,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // The end of an openDrive(): ok, or a human-readable errorMessage. Both
   // false and empty if a later open superseded it.
   void driveOpenFinished(bool ok, QString errorMessage);
+  // Playback was given up, and stopped: nothing on the disc can be read.
+  void discUnreadable();
 
  private:
   // vcd::IPlaybackSink

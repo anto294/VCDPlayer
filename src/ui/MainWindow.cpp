@@ -392,37 +392,26 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(player_, &MpvPlayer::propertyChanged, this, &MainWindow::onMpvPropertyChanged);
   connect(player_, &MpvPlayer::logMessage, this, [](const QString& text) { qWarning().noquote() << text; });
 
-  connect(session_, &DiscSession::discLoaded, this, [this](const QString& volumeId, bool pbcEnabled, int chapters) {
+  connect(session_, &DiscSession::discLoaded, this, [this](const QString& volumeId, bool pbcEnabled) {
     currentDiscTitle_ = volumeId.isEmpty() ? tr("Disc") : volumeId;
-    const QString status = pbcEnabled ? tr("PBC active · %1 chapters").arg(chapters)
-                                      : tr("Sequential playback · %1 chapters").arg(chapters);
-    currentStatus_ = status;
-    remote_->setDiscInfo(currentDiscTitle_, status);
+    discState_ = static_cast<int>(vcd::PbcEngine::State::Kind::Loading);
+    discHasPbc_ = pbcEnabled;
+    discUnreadable_ = false;
+    showDiscStatus();
     updateMpris();
   });
   connect(session_, &DiscSession::stateChanged, this, [this](int kind, int choiceCount, int firstChoice) {
-    using Kind = vcd::PbcEngine::State::Kind;
+    if (kind == static_cast<int>(vcd::PbcEngine::State::Kind::Loading)) return;
     discState_ = kind;
+    choiceCount_ = choiceCount;
+    firstChoice_ = firstChoice;
+    discUnreadable_ = false;
+    showDiscStatus();
     updateMpris();
-    QString status;
-    switch (static_cast<Kind>(kind)) {
-      case Kind::End:
-        status = tr("End of disc");
-        break;
-      case Kind::Menu:
-        status = tr("Menu — choose %1–%2 with the number keys").arg(firstChoice).arg(firstChoice + choiceCount - 1);
-        break;
-      case Kind::Stopped:
-        status = tr("Stopped");
-        break;
-      case Kind::Playing:
-        status = tr("Playing");
-        break;
-      case Kind::Loading:
-        return;
-    }
-    currentStatus_ = status;
-    remote_->setDiscInfo(currentDiscTitle_, status);
+  });
+  connect(session_, &DiscSession::discUnreadable, this, [this]() {
+    discUnreadable_ = true;
+    showDiscStatus();
   });
   connect(session_, &DiscSession::driveOpenFinished, this, &MainWindow::onDriveOpenFinished);
 
@@ -833,8 +822,7 @@ void MainWindow::onDriveOpenFinished(bool ok, const QString& errorMessage) {
   QGuiApplication::restoreOverrideCursor();
   if (!ok) {
     if (errorMessage.isEmpty()) return;  // superseded by a later open, which reports for itself
-    // The disc open before (if any) is still loaded and playing.
-    remote_->setStatus(session_->disc() ? currentStatus_ : QStringLiteral("—"));
+    showDiscStatus();                    // of the disc open before, if any: it's still loaded and playing
     QMessageBox::critical(this, tr("Error opening disc"), errorMessage);
     return;
   }
@@ -969,9 +957,9 @@ void MainWindow::openDiscPath(const QString& cuePath) {
   QString error;
   if (!session_->openDiscPath(cuePath, &error)) {
     // The disc open before (if any) is still loaded and playing: leave its
-    // title alone, and its status (a drive open this superseded may have
-    // replaced it).
-    remote_->setStatus(session_->disc() ? currentStatus_ : QStringLiteral("—"));
+    // title alone, and show its status again (a drive open this superseded
+    // may have replaced it).
+    showDiscStatus();
     QMessageBox::critical(this, tr("Error opening disc"), error);
     return;
   }
@@ -1214,6 +1202,7 @@ void MainWindow::retranslateUi() {
   showRemoteAction_->setChecked(showRemote_);
 
   remote_->retranslateUi();
+  showDiscStatus();
   updateWindowTitle();
 }
 
@@ -1263,6 +1252,37 @@ void MainWindow::updateOverlayPositions() {
   const int btnY = central->height() / 2 - btnH / 2;
   panelToggleButton_->setGeometry(btnX, btnY, btnW, btnH);
   panelToggleButton_->raise();
+}
+
+void MainWindow::showDiscStatus() {
+  using Kind = vcd::PbcEngine::State::Kind;
+  const vcd::LoadedDisc* disc = session_->disc();
+  if (!disc) {
+    remote_->setStatus(QStringLiteral("—"));
+    return;
+  }
+  QString status;
+  switch (static_cast<Kind>(discState_)) {
+    case Kind::Loading: {
+      const auto chapters = static_cast<int>(disc->entriesFile.entries.size());
+      status = discHasPbc_ ? tr("PBC active · %1 chapters").arg(chapters)
+                           : tr("Sequential playback · %1 chapters").arg(chapters);
+      break;
+    }
+    case Kind::End:
+      status = tr("End of disc");
+      break;
+    case Kind::Menu:
+      status = tr("Menu — choose %1–%2 with the number keys").arg(firstChoice_).arg(firstChoice_ + choiceCount_ - 1);
+      break;
+    case Kind::Stopped:
+      status = discUnreadable_ ? tr("Stopped: the disc can't be read") : tr("Stopped");
+      break;
+    case Kind::Playing:
+      status = tr("Playing");
+      break;
+  }
+  remote_->setDiscInfo(currentDiscTitle_, status);
 }
 
 void MainWindow::updateWindowTitle() {
@@ -1333,7 +1353,7 @@ void MainWindow::updateMpris() {
   using Kind = vcd::PbcEngine::State::Kind;
   const vcd::LoadedDisc* disc = session_->disc();
   QString status = QStringLiteral("Stopped");
-  if (disc && discState_ != static_cast<int>(Kind::Stopped) && discState_ != static_cast<int>(Kind::End)) {
+  if (disc && (discState_ == static_cast<int>(Kind::Playing) || discState_ == static_cast<int>(Kind::Menu))) {
     status = player_->getProperty("pause").toBool() ? QStringLiteral("Paused") : QStringLiteral("Playing");
   }
   mpris_->setPlaybackStatus(status);

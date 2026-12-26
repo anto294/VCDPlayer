@@ -75,6 +75,8 @@ class MainWindow : public QMainWindow {
   // onDriveOpenFinished() takes it from there.
   void openDrive(const QString& device);
   void onDriveOpenFinished(bool ok, const QString& errorMessage);
+  // The remote panel's title and status line, from the disc's last state.
+  void showDiscStatus();
   // What a resume point of the open disc is saved under: the .cue's path,
   // or for a disc in a drive (whichever drive, and it can be swapped for
   // another) its volume name and size.
@@ -150,7 +152,13 @@ class MainWindow : public QMainWindow {
   DiscSession* session_;
   SleepInhibitor* sleepInhibitor_;
   Mpris* mpris_ = nullptr;  // Linux/BSD only (VCDPLAYER_HAVE_MPRIS)
-  int discState_ = -1;      // last DiscSession::stateChanged kind, -1 = no disc
+  // Last DiscSession::stateChanged(), Loading (0) from a disc's opening to
+  // its start; -1 = no disc.
+  int discState_ = -1;
+  int choiceCount_ = 0;
+  int firstChoice_ = 1;
+  bool discHasPbc_ = false;
+  bool discUnreadable_ = false;  // playback was given up (DiscSession::discUnreadable())
   VideoWidget* video_;
   RemotePanel* remote_;
   QScrollArea* remoteScroll_;  // holds remote_, so its height never sets the window's minimum
@@ -177,7 +185,6 @@ class MainWindow : public QMainWindow {
 
   QString currentDiscTitle_;
   QString currentDiscName_;  // the .cue's file name, or the disc's name and drive: for the window title
-  QString currentStatus_;    // the disc's status line, shown again after a drive open fails
   double lastDuration_ = 0.0;
   bool seekDragging_ = false;
 
