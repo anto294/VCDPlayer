@@ -223,6 +223,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   // the window's state (toggleFullscreen()), and would be a surprise.
   setWindowState(windowState() & ~Qt::WindowFullScreen);
   setAcceptDrops(true);
+  // The keys are the remote control's (keyPressEvent()), so none of the
+  // controls takes the focus. The window has to, though: with no focus to go
+  // back to, the menu bar keeps it once a menu was opened from the keyboard,
+  // and Escape is lost on it, full screen or not.
+  setFocusPolicy(Qt::StrongFocus);
+  setFocus();
 
   renderBackendSetting_ = QSettings().value(QStringLiteral("renderBackend"), QStringLiteral("auto")).toString();
   // View toggles persist across launches. Progress bar and time default to
