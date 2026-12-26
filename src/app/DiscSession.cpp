@@ -213,6 +213,9 @@ void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeco
   // load: a resume position must not stick to the items after it.
   player_->setPropertyString("start",
                              startSeconds > 0 ? QString::number(startSeconds, 'f', 3) : QStringLiteral("none"));
+  // How far ahead mpv reads (its default is 1 second): enough of a margin
+  // for a drive to get over a scratch or a seek without the video stalling.
+  player_->setPropertyString("demuxer-readahead-secs", fromDrive_ ? QStringLiteral("15") : QStringLiteral("1"));
   currentEntryId_ = player_->loadFile(QString::fromStdString(uri));
 }
 
