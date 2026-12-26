@@ -208,7 +208,13 @@ bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& ps
   }
 }
 
-bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier) {
+bool psdWorksWithoutEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier,
+                            std::set<int> tracks) {
+  bool usesEntries = false;
+  auto look = [&](const ItemRef& item) {
+    if (item.kind == ItemRef::Kind::Entry) usesEntries = true;
+    if (item.kind == ItemRef::Kind::Track) tracks.erase(item.track);
+  };
   std::vector<int64_t> pending;
   std::set<int64_t> seen;
   auto visit = [&](int64_t offset) {
@@ -227,10 +233,8 @@ bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>&
     } catch (const DiscError&) {
       continue;  // leads nowhere
     }
-    if (d.item.ref.kind == ItemRef::Kind::Entry) return true;
-    for (const PsdItem& item : d.items) {
-      if (item.ref.kind == ItemRef::Kind::Entry) return true;
-    }
+    look(d.item.ref);
+    for (const PsdItem& item : d.items) look(item.ref);
     for (const PsdOfs& next : {d.prevOfs, d.nextOfs, d.returnOfs, d.defaultOfs, d.timeoutOfs}) {
       if (next.kind == PsdOfs::Kind::Offset) visit(next.byteOffset);
     }
@@ -238,7 +242,7 @@ bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>&
       if (next.kind == PsdOfs::Kind::Offset) visit(next.byteOffset);
     }
   }
-  return false;
+  return !usesEntries || tracks.empty();
 }
 
 std::optional<int64_t> totimeToMs(int totime) {

@@ -150,19 +150,11 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
   out.info = parseInfoVcd(readWholeFile(fsReader, *infoEntry));
 
   // Chapters and menus are worth having, but the videos play without them,
-  // one after the other. Better than with menus that lead nowhere: those that
-  // don't even start, where a disc would be over at once, and those whose
-  // choices are all chapters that aren't there.
+  // one after the other.
   out.entriesFile = readEntries(fsReader, pvd.root);
   if (out.info.pbcEnabled) {
     out.lot = readMenuFile(fsReader, pvd.root, "VCD/LOT.VCD");
     out.psd = readMenuFile(fsReader, pvd.root, "VCD/PSD.VCD");
-    const int multiplier = out.info.offsetMultiplier;
-    const bool needsEntries = out.entriesFile.entries.empty() && psdUsesEntries(out.lot, out.psd, multiplier);
-    if (needsEntries || !psdHasStart(out.lot, out.psd, multiplier)) {
-      out.lot.clear();
-      out.psd.clear();
-    }
   }
 
   // Video tracks: MPEGAV/AVSEQnn.DAT (MUSICnn.DAT on Video CD 1.0 discs)
@@ -187,6 +179,17 @@ LoadedDisc loadDisc(Disc disc, DiscImage image) {
       const int64_t sectorCount = (it.length + kForm1DataSize - 1) / kForm1DataSize;
       out.trackStreams[trackNumber] = StreamRef{it.lba, sectorCount};
     }
+  }
+
+  // No menus are better than some that lead nowhere: that don't even start,
+  // or have videos that can only be got at by chapters that aren't there.
+  std::set<int> videos;
+  for (const auto& [number, stream] : out.trackStreams) videos.insert(number);
+  const int multiplier = out.info.offsetMultiplier;
+  if (!psdHasStart(out.lot, out.psd, multiplier) ||
+      (out.entriesFile.entries.empty() && !psdWorksWithoutEntries(out.lot, out.psd, multiplier, videos))) {
+    out.lot.clear();
+    out.psd.clear();
   }
 
   // Real playback times, from the MPEG timestamps: each track's length, and

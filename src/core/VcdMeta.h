@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -136,9 +137,11 @@ PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOff
 // Whether list 1, which is where a disc starts, is a play list or a menu.
 bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);
 
-// Whether any play list or menu of the disc, from LOT.VCD on, plays an
-// entry point, i.e. needs ENTRIES.VCD.
-bool psdUsesEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);
+// Whether the play lists and menus of the disc, from LOT.VCD on, can do
+// without ENTRIES.VCD: they play nothing by an entry point, or else every one
+// of `tracks`, which are its videos, by its number as well.
+bool psdWorksWithoutEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier,
+                            std::set<int> tracks);
 
 // Converts the VCD totime field (1 byte) to milliseconds. nullopt = no timeout.
 std::optional<int64_t> totimeToMs(int totime);

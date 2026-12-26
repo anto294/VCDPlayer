@@ -422,12 +422,16 @@ TEST(disc_opens_without_its_chapters_and_menus) {
   CHECK(disc.psd.empty());
   CHECK_EQ(disc.trackStreams.count(2), size_t{1});
 
-  // Only the chapters: the menus go too if a play list names one, here the
-  // third list of a chain that starts at the first menu.
+  // Only the chapters: that's no matter to the menus, even if they name one,
+  // here in the third list of a chain that starts at the first.
   drive.unreadable = {22};
   disc = vcd::loadDisc(tracks, drive.image());
   CHECK(!disc.lot.empty() && !disc.psd.empty());
   list(32, 100, 0);  // an entry point
+  disc = vcd::loadDisc(tracks, drive.image());
+  CHECK(!disc.lot.empty() && !disc.psd.empty());
+  // But they're of no use if that's the only way to a video.
+  list(0, 1000, 16);
   disc = vcd::loadDisc(tracks, drive.image());
   CHECK(disc.lot.empty() && disc.psd.empty());
   // The same if the file can be read, but there's nothing in it.
