@@ -114,36 +114,50 @@ class CdioSectorSource final : public SectorSource {
       if (cancelled_ && *cancelled_) throw DiscError(DiscError::Code::DriveUnreadable, "Reading was cancelled.");
       const int64_t n = std::min(kSectorsPerCommand, count - done);
       uint8_t* const at = out + done * kSectorSize;
-      if (!(isImage_ ? readImage(lba + done, n, at) : readDrive(lba + done, n, at))) {
-        failRead(lba + done);
+      const auto readNow = [&]() { return isImage_ ? readImage(lba + done, n, at) : readDrive(lba + done, n, at); };
+      bool ok = readNow();
+      // After a reset, or once it has got ready, a drive says so instead of
+      // doing what it was asked. It just has to be asked again.
+      constexpr int kMaxAttentions = 3;
+      for (int i = 0; i < kMaxAttentions && !ok && lastSense().key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION; i++) {
+        ok = readNow();
       }
+      if (!ok) failRead(lba + done);
       done += n;
     }
   }
 
  private:
-  [[noreturn]] void failRead(int64_t lba) const {
-    DiscError::Code code = DiscError::Code::DriveUnreadable;
-    std::string detail = "Read error at sector " + std::to_string(lba) + " of " + source_;
+  // Why the last command failed, by the drive's own account: its sense key,
+  // and additional sense code and qualifier. All 0 if it gave none.
+  struct Sense {
+    unsigned key = 0, asc = 0, ascq = 0;
+  };
+  Sense lastSense() const {
+    Sense s;
 #ifndef __APPLE__
-    // Why, by the drive's own account.
-    cdio_mmc_request_sense_t* sense = nullptr;
-    const int size = mmc_last_cmd_sense(cdio_.get(), &sense);
-    if (sense && size > static_cast<int>(offsetof(cdio_mmc_request_sense_t, ascq))) {
-      const unsigned key = sense->sense_key;
-      if (key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x3a) code = DiscError::Code::NoDisc;
-      const bool gettingReady = key == CDIO_MMC_SENSE_KEY_NOT_READY && sense->asc == 0x04 && sense->ascq == 0x01;
-      // It was reset, or has just got ready: it says so once, instead of
-      // doing what it was asked.
-      const bool somethingNew = key == CDIO_MMC_SENSE_KEY_UNIT_ATTENTION;
-      if (gettingReady || somethingNew) code = DiscError::Code::DriveNotReady;
-      char text[32];
-      std::snprintf(text, sizeof(text), " (sense %X/%02X/%02X)", key, unsigned{sense->asc}, unsigned{sense->ascq});
-      detail += text;
+    cdio_mmc_request_sense_t* raw = nullptr;
+    const int size = mmc_last_cmd_sense(cdio_.get(), &raw);
+    if (raw && size > static_cast<int>(offsetof(cdio_mmc_request_sense_t, ascq))) {
+      s = Sense{raw->sense_key, raw->asc, raw->ascq};
     }
-    cdio_free(sense);
+    cdio_free(raw);
 #endif
-    throw DiscError(code, detail + ".");
+    return s;
+  }
+
+  [[noreturn]] void failRead(int64_t lba) const {
+    const Sense sense = lastSense();
+    DiscError::Code code = DiscError::Code::DriveUnreadable;
+    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY && sense.asc == 0x3a) code = DiscError::Code::NoDisc;
+    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY && sense.asc == 0x04 && sense.ascq == 0x01) {
+      code = DiscError::Code::DriveNotReady;
+    }
+    char reason[32] = "";
+    if (sense.key != 0) {
+      std::snprintf(reason, sizeof(reason), " (sense %X/%02X/%02X)", sense.key, sense.asc, sense.ascq);
+    }
+    throw DiscError(code, "Read error at sector " + std::to_string(lba) + " of " + source_ + reason + ".");
   }
 
   // One command for `n` whole sectors: sync, header, subheader, payload and

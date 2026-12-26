@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 
@@ -16,38 +17,50 @@ class DrivePatience {
 
   static constexpr std::chrono::seconds kGettingReady{20};
   static constexpr std::chrono::seconds kNoDisc{2};
-  // What it answered longer ago than this has nothing to do with a new read.
   static constexpr std::chrono::seconds kLongAgo{5};
   // Between a try and the next.
   static constexpr std::chrono::milliseconds kPause{250};
 
-  // To be called before a read, not when trying it again.
+  // `readErrors`: how long to go on after those. Not at all, normally: at a
+  // scratch, the drive has done its best already.
+  explicit DrivePatience(std::chrono::seconds readErrors = std::chrono::seconds(0)) : readErrors_(readErrors) {}
+
+  // To be called before a read, not when trying it again. What the drive
+  // answered long ago has nothing to do with it.
   void begin(Clock::time_point now = Clock::now()) {
     if (lastError_ && now - *lastError_ > kLongAgo) reset();
   }
 
-  // Whether it's worth trying again after an error. Only after a refusal: at
-  // a scratch, the drive has done its best already.
+  // Whether it's worth trying again after an error.
   bool has(DiscError::Code why, Clock::time_point now = Clock::now()) {
+    // What counts is the time spent being told so, not the scratches in
+    // between, nor the night the computer may have slept through meanwhile.
+    Clock::duration more{};
+    if (lastError_) more = std::min<Clock::duration>(now - *lastError_, kLongAgo);
     lastError_ = now;
-    if (why != DiscError::Code::NoDisc) {
-      noDiscSince_.reset();
-    } else if (!noDiscSince_) {
-      noDiscSince_ = now;
+    sameAnswer_ = why == lastAnswer_ ? sameAnswer_ + more : Clock::duration::zero();
+    lastAnswer_ = why;
+    switch (why) {
+      case DiscError::Code::DriveUnreadable:
+        return sameAnswer_ < readErrors_;
+      case DiscError::Code::NoDisc:
+      case DiscError::Code::DriveNotReady:
+        refusing_ += more;
+        return refusing_ < kGettingReady && (why != DiscError::Code::NoDisc || sameAnswer_ < kNoDisc);
+      default:
+        return false;
     }
-    if (why != DiscError::Code::DriveNotReady && why != DiscError::Code::NoDisc) return false;
-    if (!refusingSince_) refusingSince_ = now;
-    if (noDiscSince_ && now - *noDiscSince_ >= kNoDisc) return false;
-    return now - *refusingSince_ < kGettingReady;
   }
 
   // To be called when a read succeeds.
-  void reset() { *this = DrivePatience(); }
+  void reset() { *this = DrivePatience(readErrors_); }
 
  private:
-  std::optional<Clock::time_point> refusingSince_;  // the first refusal since it last read something
-  std::optional<Clock::time_point> noDiscSince_;    // the first in a row that says there's no disc
+  std::chrono::seconds readErrors_;
   std::optional<Clock::time_point> lastError_;
+  std::optional<DiscError::Code> lastAnswer_;
+  Clock::duration sameAnswer_{};  // how long it has given that one and no other
+  Clock::duration refusing_{};    // how long it has refused, all in all
 };
 
 }  // namespace vcd

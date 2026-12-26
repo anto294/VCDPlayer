@@ -1,7 +1,7 @@
 #include "DiscSession.h"
 
-#include <QElapsedTimer>
 #include <QThread>
+#include <chrono>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -323,14 +323,9 @@ void DiscSession::checkDisc() {
   failures_.discCheck = check;
   runInBackground(
       [check, disc = *disc_]() {
-        using Code = vcd::DiscError::Code;
-        // A read error may be a passing one, too: they have to go on for 10
-        // seconds.
-        constexpr int kMaxReadErrorsMs = 10000;
-        QElapsedTimer readErrors;  // since the first one in a row
-        vcd::DrivePatience patience;
+        vcd::DrivePatience patience(std::chrono::seconds(10));  // a read error may be a passing one
         while (!check->dropped) {
-          Code why = Code::NoDisc;
+          auto why = vcd::DiscError::Code::NoDisc;
           try {
             check->there = vcd::isStillThere(disc);
             if (check->there) return;
@@ -338,12 +333,7 @@ void DiscSession::checkDisc() {
             check->there = false;
             why = e.code();
           }
-          if (why != Code::DriveUnreadable) {
-            readErrors.invalidate();
-          } else if (!readErrors.isValid()) {
-            readErrors.start();
-          }
-          if (!patience.has(why) && (!readErrors.isValid() || readErrors.hasExpired(kMaxReadErrorsMs))) return;
+          if (!patience.has(why)) return;
           std::this_thread::sleep_for(vcd::DrivePatience::kPause);
         }
       },

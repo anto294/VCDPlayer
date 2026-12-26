@@ -163,7 +163,7 @@ TEST(drive_patience) {
     return Clock::time_point() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
   };
   {
-    // Getting ready takes up to 20 seconds, once.
+    // Getting ready takes up to 20 seconds, for all the reads that wait.
     vcd::DrivePatience p;
     for (double t = 0; t < 20; t += 0.25) CHECK(p.has(kReady, at(t)));
     CHECK(!p.has(kReady, at(20)));
@@ -194,26 +194,42 @@ TEST(drive_patience) {
   {
     // However long each answer takes.
     vcd::DrivePatience p;
-    CHECK(p.has(kReady, at(10)));
-    CHECK(p.has(kReady, at(20)));
-    CHECK(!p.has(kReady, at(30)));
+    for (int t = 0; t < 40; t += 10) CHECK(p.has(kReady, at(t)));
+    CHECK(!p.has(kReady, at(40)));
     vcd::DrivePatience q;
     CHECK(q.has(kNone, at(6)));
     CHECK(!q.has(kNone, at(12)));
   }
   {
-    // A scratch is no refusal, but no sign of getting ready either: with one
-    // read after the other ending in it, the 20 seconds go on.
+    // The computer is suspended again just then, for an hour.
     vcd::DrivePatience p;
-    CHECK(!p.has(kScratch, at(0)));
-    CHECK(p.has(kReady, at(1)));
-    CHECK(p.has(kReady, at(15)));
-    CHECK(!p.has(kScratch, at(18)));
-    p.begin(at(18.1));
-    CHECK(p.has(kReady, at(20)));
-    CHECK(!p.has(kReady, at(21)));
-    p.reset();  // it has read something
-    CHECK(p.has(kReady, at(22)));
+    CHECK(p.has(kReady, at(0)));
+    CHECK(p.has(kReady, at(3600)));
+    CHECK(p.has(kReady, at(3610)));
+  }
+  {
+    // A scratch is no refusal, and the time it takes isn't one's either...
+    vcd::DrivePatience p;
+    for (int t = 0; t < 600; t += 6) {
+      CHECK(!p.has(kScratch, at(t)));
+      CHECK(p.has(kReady, at(t + 0.1)));
+    }
+    // ...but it's no sign of getting ready: the 20 seconds go on after it.
+    vcd::DrivePatience q;
+    for (double t = 0; t < 15; t += 0.25) CHECK(q.has(kReady, at(t)));
+    CHECK(!q.has(kScratch, at(18)));
+    q.begin(at(18.1));
+    for (double t = 18.25; t < 22; t += 0.25) CHECK(q.has(kReady, at(t)));
+    CHECK(!q.has(kReady, at(25)));
+    q.reset();  // it has read something
+    CHECK(q.has(kReady, at(26)));
+  }
+  {
+    // For whom read errors may be passing ones.
+    vcd::DrivePatience p{std::chrono::seconds(10)};
+    for (double t = 0; t < 12; t += 0.25) CHECK(p.has(kReady, at(t)));
+    for (double t = 12; t < 22; t += 0.25) CHECK(p.has(kScratch, at(t)));
+    CHECK(!p.has(kScratch, at(22)));
   }
 }
 
