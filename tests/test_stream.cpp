@@ -2,11 +2,13 @@
 // file and over a drive, damaged discs included.
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "DiscStream.h"
+#include "DrivePatience.h"
 #include "FakeDrive.h"
 #include "MpegTiming.h"
 #include "PbcEngine.h"
@@ -150,6 +152,52 @@ TEST(stream_ends_when_nothing_more_can_be_read) {
     const int before = drive.reads;
     CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});  // and stays that way
     CHECK_EQ(drive.reads, before + 1);
+  }
+}
+
+TEST(drive_patience) {
+  using Code = vcd::DiscError::Code;
+  constexpr Code kReady = Code::DriveNotReady, kNone = Code::NoDisc;
+  const auto at = [](double seconds) {
+    using Clock = vcd::DrivePatience::Clock;
+    return Clock::time_point() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
+  };
+  {
+    // Getting ready takes up to 20 seconds, once.
+    vcd::DrivePatience p;
+    for (double t = 0; t < 20; t += 0.25) CHECK(p.has(kReady, at(t)));
+    CHECK(!p.has(kReady, at(20)));
+    CHECK(!p.has(kReady, at(20.1)));  // the next read
+    CHECK(p.has(kReady, at(40)));     // some time later: the user has done something about it
+  }
+  {
+    // That there's no disc is believed after 2 seconds of nothing else...
+    vcd::DrivePatience p;
+    CHECK(p.has(kNone, at(0)));
+    CHECK(p.has(kNone, at(1.9)));
+    CHECK(!p.has(kNone, at(2)));
+  }
+  {
+    // ...not when it's said now and then by one that's getting ready.
+    vcd::DrivePatience p;
+    CHECK(p.has(kNone, at(0)));
+    CHECK(p.has(kNone, at(1.5)));
+    CHECK(p.has(kReady, at(3)));
+    CHECK(p.has(kNone, at(7)));
+    CHECK(p.has(kReady, at(8)));
+    CHECK(p.has(kNone, at(12)));
+    CHECK(p.has(kReady, at(16)));
+    CHECK(!p.has(kNone, at(20)));  // 20 seconds in all, though
+  }
+  {
+    // A scratch is no refusal: it does read. So does what comes after.
+    vcd::DrivePatience p;
+    CHECK(!p.has(Code::DriveUnreadable, at(0)));
+    CHECK(p.has(kNone, at(1)));
+    CHECK(!p.has(Code::DriveUnreadable, at(2)));
+    CHECK(p.has(kNone, at(3.5)));
+    p.reset();
+    CHECK(p.has(kNone, at(6)));
   }
 }
 

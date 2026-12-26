@@ -1,12 +1,11 @@
 #pragma once
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 #include "Cdxa.h"
+#include "DrivePatience.h"
 
 namespace vcd {
 
@@ -63,8 +62,7 @@ class DiscStream {
   int64_t nextTry_ = 0;       // sectors before this one aren't worth trying
   int64_t skip_ = 0;          // how many to pass over if the next try fails too
 
-  // Since when the drive has been refusing to read at all, if it is.
-  std::optional<std::chrono::steady_clock::time_point> refusingSince_;
+  DrivePatience patience_;
 };
 
 }  // namespace vcd

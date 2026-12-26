@@ -5,9 +5,11 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "../core/DiscError.h"
+#include "../core/DrivePatience.h"
 #include "../mpv/MpvPlayer.h"
 
 namespace {
@@ -321,24 +323,26 @@ void DiscSession::checkDisc() {
   failures_.discCheck = check;
   runInBackground(
       [check, disc = *disc_]() {
-        // A no has to last: a drive that's getting ready may not have noticed
-        // yet that there's a disc in it. When there's no telling, because it
-        // can't read just now, it has longer.
-        constexpr int kNoMs = 2000;
-        constexpr int kNoTellingMs = 10000;
-        constexpr int kPauseMs = 250;
+        using Code = vcd::DiscError::Code;
+        // A read error may be a passing one, too: it's given 10 seconds, and
+        // more than one try however long that takes.
+        constexpr int kMaxReadErrorsMs = 10000;
         QElapsedTimer elapsed;
         elapsed.start();
-        while (!check->dropped) {
-          int patienceMs = kNoMs;
+        vcd::DrivePatience patience;
+        for (int tries = 1; !check->dropped; tries++) {
+          Code why = Code::NoDisc;
           try {
             check->there = vcd::isStillThere(disc);
-          } catch (const vcd::DiscError&) {
+            if (check->there) return;
+          } catch (const vcd::DiscError& e) {
             check->there = false;
-            patienceMs = kNoTellingMs;
+            why = e.code();
           }
-          if (check->there || elapsed.hasExpired(patienceMs)) return;
-          QThread::msleep(kPauseMs);
+          const bool again = patience.has(why) ||
+                             (why == Code::DriveUnreadable && (tries == 1 || !elapsed.hasExpired(kMaxReadErrorsMs)));
+          if (!again) return;
+          std::this_thread::sleep_for(vcd::DrivePatience::kPause);
         }
       },
       [this, check]() {

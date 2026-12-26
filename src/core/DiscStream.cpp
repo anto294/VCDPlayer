@@ -1,7 +1,6 @@
 #include "DiscStream.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstring>
 #include <thread>
 
@@ -25,16 +24,6 @@ constexpr int64_t kMaxSkip = 32;
 constexpr int64_t kMaxDamage = 750;
 
 bool isScratch(const DiscError& e) { return e.code() == DiscError::Code::DriveUnreadable; }
-
-// How long to go on asking a drive that refuses to read. After the computer
-// was suspended it has to get ready all over again, and may not even have
-// noticed at first that there's a disc in it.
-std::chrono::seconds patience(const DiscError& refusal) {
-  if (refusal.code() == DiscError::Code::DriveNotReady) return std::chrono::seconds(20);
-  if (refusal.code() == DiscError::Code::NoDisc) return std::chrono::seconds(2);
-  return std::chrono::seconds(0);
-}
-constexpr std::chrono::milliseconds kRefusalPoll{250};
 
 }  // namespace
 
@@ -79,15 +68,12 @@ std::vector<uint8_t> DiscStream::readWhenReady(int64_t lba, int64_t count) {
   while (true) {
     try {
       std::vector<uint8_t> payloads = reader_.readForm2Range(lba, count);
-      refusingSince_.reset();
+      patience_.reset();
       return payloads;
     } catch (const DiscError& e) {
-      if (patience(e).count() == 0 || cancelled_) throw;
-      const auto now = std::chrono::steady_clock::now();
-      if (!refusingSince_) refusingSince_ = now;
-      if (now - *refusingSince_ >= patience(e)) throw;
+      if (!patience_.has(e.code()) || cancelled_) throw;
     }
-    std::this_thread::sleep_for(kRefusalPoll);
+    std::this_thread::sleep_for(DrivePatience::kPause);
   }
 }
 
