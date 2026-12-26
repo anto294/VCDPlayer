@@ -910,6 +910,34 @@ TEST(videos_go_on_where_the_menus_break_off) {
   }
 }
 
+TEST(next_gets_past_damaged_menus) {
+  constexpr uint16_t kBroken = 0x7000;
+  // While it plays, and once it's over and only waits for a key.
+  for (const bool over : {false, true}) {
+    for (const bool selection : {false, true}) {
+      for (const int item : {5, 40}) {
+        PsdBuilder b;
+        if (selection) {
+          b.selection(0, {.item = item, .totime = 255, .next = kBroken});
+        } else {
+          b.playlist(0, {.items = {item}, .wait = 255, .next = kBroken});
+        }
+        Engine e(b);
+        e.engine.start();
+        if (over) e.engine.onEof();
+        CHECK(e.engine.state().kind == Kind::Playing);
+        e.engine.onRemoteButton(RemoteButton::Next);
+        if (item == 5) {
+          CHECK_EQ(e.host.lastTrack(), 6);
+        } else {
+          CHECK_EQ(e.host.lastTrack(), 40);  // there's none after it
+          CHECK(e.engine.state().kind == (over ? Kind::End : Kind::Playing));
+        }
+      }
+    }
+  }
+}
+
 TEST(what_is_chosen_has_to_be_there) {
   PsdBuilder b;
   constexpr uint16_t kBroken = 0x7000;

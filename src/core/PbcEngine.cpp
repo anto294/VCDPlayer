@@ -126,7 +126,7 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
   const std::optional<PsdDescriptor> list = byteOffset ? listAt(*byteOffset) : std::nullopt;
-  if (!list) {
+  if (!byteOffset || !list) {
     goOnWithoutMenus();
     return;
   }
@@ -437,7 +437,17 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     return;
   }
   if (btn == RemoteButton::Next && d && d->nextOfs.kind == PsdOfs::Kind::Offset) {
-    goToChosen(d->nextOfs.byteOffset);
+    // Where the menus break off, the next video will do. But not in a menu,
+    // where there are others to choose; and the last one can be watched to
+    // its end.
+    const bool somethingToDo = canChoose() || (!itemOver_ && !neighborTrack(lastTrack_, true));
+    if (somethingToDo || listAt(d->nextOfs.byteOffset)) {
+      goToChosen(d->nextOfs.byteOffset);
+    } else {
+      cancelWait();
+      paused_ = false;
+      goOnWithoutMenus();
+    }
     return;
   }
   if (btn == RemoteButton::Prev && d && d->prevOfs.kind == PsdOfs::Kind::Offset) {
