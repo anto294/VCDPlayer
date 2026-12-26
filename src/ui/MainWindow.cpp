@@ -506,7 +506,7 @@ void MainWindow::buildFileMenu() {
   QMenu* recentMenu = fileMenu->addMenu(tr("Recent discs"));
   recentMenu->setToolTipsVisible(true);
   // Filled on every open, so it reflects discs opened since (and files
-  // deleted since) without rebuilding the menu bar.
+  // that have gone or come back) without rebuilding the menu bar.
   connect(recentMenu, &QMenu::aboutToShow, this, [this, recentMenu]() { fillRecentDiscsMenu(recentMenu); });
   fileMenu->addSeparator();
   QAction* quitAction = fileMenu->addAction(tr("Exit"));
@@ -891,10 +891,10 @@ void MainWindow::addRecentDisc(const QString& cuePath) {
 void MainWindow::fillRecentDiscsMenu(QMenu* menu) {
   menu->clear();
   QStringList recent = QSettings().value(QStringLiteral("recentDiscs")).toStringList();
-  // Discs since moved or deleted would only fail to open: drop them.
+  // Those that aren't there now would only fail to open. Left out, but not
+  // forgotten: they may be on a disk that isn't plugged in.
   recent.erase(std::remove_if(recent.begin(), recent.end(), [](const QString& p) { return !QFileInfo::exists(p); }),
                recent.end());
-  QSettings().setValue(QStringLiteral("recentDiscs"), recent);
 
   if (recent.isEmpty()) {
     menu->addAction(tr("No recent discs"))->setEnabled(false);
