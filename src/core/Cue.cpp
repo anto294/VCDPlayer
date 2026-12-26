@@ -134,16 +134,16 @@ std::optional<std::string> findOnlyImage(const fs::path& cuePath) {
   const std::string stem = lowerAscii(pathToUtf8(cuePath.stem()));
   std::error_code ec;
   std::vector<fs::path> images;
-  int sheets = 0;
+  bool otherSheets = false;
   for (const auto& entry : fs::directory_iterator(dir.empty() ? fs::path(".") : dir, ec)) {
     if (!entry.is_regular_file(ec)) continue;
     const std::string extension = lowerAscii(pathToUtf8(entry.path().extension()));
-    if (extension == ".cue") sheets++;
+    if (extension == ".cue" && !fs::equivalent(entry.path(), cuePath, ec)) otherSheets = true;
     if (extension != ".bin") continue;
     if (lowerAscii(pathToUtf8(entry.path().stem())) == stem) return pathToUtf8(entry.path());
     images.push_back(entry.path());
   }
-  if (images.size() != 1 || sheets != 1) return std::nullopt;
+  if (images.size() != 1 || otherSheets) return std::nullopt;
   return pathToUtf8(images.front());
 }
 
