@@ -1110,8 +1110,10 @@ void MainWindow::showDiscInfoDialog() {
                                  ? tr("%1 (disc %2 of %3)").arg(text(info.album)).arg(info.thisCd).arg(info.totalCds)
                                  : text(info.album));
   }
-  rows += row(tr("Format"), QStringLiteral("%1 %2.0").arg(text(info.id)).arg(info.versionMajor));
-  rows += row(tr("Playback control (PBC)"), info.pbcEnabled && !disc->psd.empty() ? tr("Yes") : tr("No"));
+  // Video CD 1.1 has 1.0's version number, and a system profile tag of 1.
+  const int versionMinor = info.versionMajor == 1 && info.systemProfileTag == 1 ? 1 : 0;
+  rows += row(tr("Format"), QStringLiteral("%1 %2.%3").arg(text(info.id)).arg(info.versionMajor).arg(versionMinor));
+  rows += row(tr("Playback control (PBC)"), discHasPbc_ ? tr("Yes") : tr("No"));
 
   // Video track n is CD track n+1; lengths come from the MPEG timestamps.
   QStringList tracks;
