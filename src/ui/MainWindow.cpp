@@ -984,14 +984,16 @@ void MainWindow::saveResumePoint() {
   if (!session_->disc()) return;
   const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
   const QVariant length = player_->getProperty("duration");
+  const QVariant position = player_->getProperty("time-pos");
   // The disc hasn't started, while it's being asked whether to resume it, or
-  // the video is still being opened, which takes a drive some time: what was
-  // saved still holds.
-  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || (point && !length.isValid())) return;
+  // the video is still being opened, or looked through for where to go on,
+  // which takes a drive some time: what was saved still holds.
+  const bool notYet = point && (!length.isValid() || !position.isValid());
+  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || notYet) return;
 
   const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
-  const double time = player_->getProperty("time-pos").toDouble();
+  const double time = position.toDouble();
   const double duration = length.toDouble();
   // Anything else (a menu, stopped, the end, a still, the first or last
   // moments of a video) means the disc was left on purpose: forget it.
