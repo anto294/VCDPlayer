@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -137,5 +136,4 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   int64_t currentEntryId_ = -1;
   // Items in a row that mpv failed to open or play (see onMpvEndFile()).
   int failedItemsInARow_ = 0;
-  QElapsedTimer sinceLoaded_;  // since mpv had the current item ready to play
 };

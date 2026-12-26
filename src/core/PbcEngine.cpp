@@ -207,7 +207,7 @@ bool PbcEngine::playItemRef(const ItemRef& itemRef) {
   return false;  // None/Unknown: nothing to play
 }
 
-void PbcEngine::onEof(bool instantly) {
+void PbcEngine::onEof(ItemEnd how) {
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
     if (const std::optional<int> next = neighborTrack(*plainTrack_, true)) {
@@ -228,8 +228,16 @@ void PbcEngine::onEof(bool instantly) {
     // Replay the item until its loop count runs out, then start waiting
     // (once: a stray EOF after that must not restart the item).
     if (selectionPlaysLeft_ == 0) return;
+    if (how != ItemEnd::Played) {
+      // A still picture is there already, and showing it again would only
+      // make it flicker; one that can't be read won't be the next time
+      // either. A menu that loops for ever just stays, open for a choice.
+      const bool forever = selectionPlaysLeft_ == kPlayForever;
+      selectionPlaysLeft_ = 0;
+      if (!forever) startSelectionWait();
+      return;
+    }
     if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
-    if (instantly) selectionPlaysLeft_ = 0;
     if (selectionPlaysLeft_ == 0) {
       startSelectionWait();
     } else {

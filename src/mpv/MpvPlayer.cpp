@@ -65,6 +65,10 @@ MpvPlayer::MpvPlayer(QObject* parent) : QObject(parent) {
   mpv_set_option_string(mpv_, "vo", "libmpv");
   mpv_set_option_string(mpv_, "keep-open", "yes");
   mpv_set_option_string(mpv_, "idle", "yes");
+  // How long a still picture "plays" before it's over (and stays on screen,
+  // see keep-open): 1 second in some versions of mpv, 5 in others. Any wait
+  // the disc wants comes after that.
+  mpv_set_option_string(mpv_, "image-display-duration", "1");
   // Everything on a Video CD is an MPEG program stream. Left to guess, mpv
   // fails on items too short to tell (a still picture with little in it), or
   // with unreadable sectors at their start.

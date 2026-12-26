@@ -147,6 +147,7 @@ struct PlainEngine {
 };
 
 using Kind = PbcEngine::State::Kind;
+using ItemEnd = PbcEngine::ItemEnd;
 
 }  // namespace
 
@@ -196,19 +197,29 @@ TEST(selection_loop_0_replays_item_until_a_choice) {
 }
 
 TEST(selection_does_not_replay_a_still_picture) {
-  // Over as soon as it's shown: replaying it would only make it flicker.
-  for (const int loop : {0, 5, 127}) {
-    PsdBuilder b;
-    b.selection(
-        0, {.item = 2, .choices = {PsdBuilder::slot(0)}, .totime = 10, .loop = loop, .timeout = PsdBuilder::slot(1)});
-    b.playlist(1, {.items = {3}});
-    Engine e(b);
-    e.engine.start();
-    e.engine.onEof(true);
-    CHECK_EQ(e.host.loadedTracks.size(), size_t{1});
-    CHECK(e.engine.state().kind == Kind::Menu);
-    e.host.fire(TimerId::Navigation);  // the wait runs all the same
-    CHECK_EQ(e.host.lastTrack(), 3);
+  // It's there already: showing it again would only make it flicker. Nor one
+  // that can't be read: the menu is there to choose from without it.
+  for (const ItemEnd how : {ItemEnd::Still, ItemEnd::Unplayable}) {
+    for (const int loop : {0, 5, 127}) {
+      PsdBuilder b;
+      b.selection(
+          0, {.item = 2, .choices = {PsdBuilder::slot(2)}, .totime = 0, .loop = loop, .timeout = PsdBuilder::slot(1)});
+      b.playlist(1, {.items = {3}});
+      b.playlist(2, {.items = {4}});
+      Engine e(b);
+      e.engine.start();
+      e.engine.onEof(how);
+      if (loop != 0) {  // so many times nothing is nothing: on to the wait (none here)
+        CHECK((e.host.loadedTracks == std::vector<int>{2, 3}));
+        continue;
+      }
+      // For ever: the wait never comes, the menu stays open.
+      CHECK((e.host.loadedTracks == std::vector<int>{2}));
+      CHECK(!e.host.has(TimerId::Navigation));
+      CHECK(e.engine.state().kind == Kind::Menu);
+      e.engine.onRemoteButton(RemoteButton::Number, 1);
+      CHECK_EQ(e.host.lastTrack(), 4);
+    }
   }
 }
 

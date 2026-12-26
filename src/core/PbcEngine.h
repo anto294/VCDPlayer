@@ -80,11 +80,15 @@ class PbcEngine {
 
   void onRemoteButton(RemoteButton btn, int number = 0);
 
+  // How an item came to its end.
+  enum class ItemEnd {
+    Played,     // to its end
+    Still,      // it's a still picture, still showing
+    Unplayable  // it couldn't be read
+  };
   // Call when the item being played is over (not when it's stopped or
-  // replaced). instantly: it was as soon as it started, i.e. it's a still
-  // picture, or can't be played. There's nothing to repeat then: a menu that
-  // would, stays as it is and waits for a choice.
-  void onEof(bool instantly = false);
+  // replaced).
+  void onEof(ItemEnd how = ItemEnd::Played);
 
   State state() const;
 
