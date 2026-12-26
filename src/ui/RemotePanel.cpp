@@ -47,11 +47,16 @@ RemotePanel::RemotePanel(QWidget* parent) : QWidget(parent) {
   discTitle_ = new QLabel(tr("No disc"));
   discTitle_->setStyleSheet("font-size: 14px; font-weight: 600;");
   discTitle_->setWordWrap(true);
+  // The disc's own words, which a label would take for HTML if they looked
+  // like it: "<img src=//server/x>" fits in a volume name, and on Windows
+  // that's a file on someone else's computer.
+  discTitle_->setTextFormat(Qt::PlainText);
   discStatus_ = new QLabel(QStringLiteral("—"));
   discStatus_->setStyleSheet("font-size: 12px; color: #8a8d98;");
   // Status strings like "Menu — 9 choices (use the number keys)" can
   // easily be wider than the panel; wrap instead of getting clipped.
   discStatus_->setWordWrap(true);
+  discStatus_->setTextFormat(Qt::PlainText);
   discInfoLayout->addWidget(discTitle_);
   discInfoLayout->addWidget(discStatus_);
   auto* discInfoWidget = new QWidget();
