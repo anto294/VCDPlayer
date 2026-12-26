@@ -36,7 +36,7 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
 
   connect(player_, &MpvPlayer::propertyChanged, this, &DiscSession::onMpvPropertyChanged);
   connect(player_, &MpvPlayer::endFile, this, &DiscSession::onMpvEndFile);
-  connect(player_, &MpvPlayer::fileLoaded, this, &DiscSession::resetFailures);
+  connect(player_, &MpvPlayer::fileLoaded, this, &DiscSession::onMpvFileLoaded);
 }
 
 DiscSession::~DiscSession() {
@@ -174,11 +174,12 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
   // prompt): stop the old disc's item here.
   if (pbc_) stop();
   pbc_.reset();
-  resetFailures();
+  failures_ = {};
   dropDiscCheck();
   disc_ = std::move(loaded);
   source_ = source;
   fromDrive_ = fromDrive;
+  places_ = vcd::PlaceTracker(disc_->trackStreams);
 
   pbc_ = std::make_unique<vcd::PbcEngine>(disc_->info, disc_->entriesFile, disc_->lot, disc_->psd, disc_->trackStreams,
                                           disc_->segmentStreams, this, this);
@@ -188,6 +189,7 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
       discCheck_->toStart = false;
       emit lookingForDiscChanged();
     }
+    places_.onState(s.kind);
     emit stateChanged(static_cast<int>(s.kind), s.choiceCount, s.firstChoice);
   };
   pbc_->onWaitingChanged = [this]() { emit waitingChanged(); };
@@ -197,7 +199,7 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
 }
 
 void DiscSession::start() {
-  resetFailures();
+  onUserActed();
   if (pbc_) pbc_->start();
 }
 
@@ -210,7 +212,7 @@ bool DiscSession::isIdle() const {
 void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
   using vcd::RemoteButton;
   if (!pbc_) return;
-  resetFailures();
+  onUserActed();
   if (btn == RemoteButton::Play && isIdle()) {
     if (driveOpenCancelled_) return;  // the disc being opened starts by itself
     // A film of two discs: the first one is over, the second is put in, and
@@ -231,7 +233,7 @@ void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
 void DiscSession::jumpToChapter(int index) {
   if (!pbc_) return;
   const bool rested = hasRested();
-  resetFailures();
+  onUserActed();
   pbc_->jumpToEntry(index);
   if (rested) checkDisc();
 }
@@ -241,20 +243,15 @@ bool DiscSession::hasRested() const {
   return fromDrive_ && idleSince_.isValid() && idleSince_.hasExpired(kTimeToChangeDiscMs);
 }
 
-std::optional<vcd::PbcEngine::ResumePoint> DiscSession::resumePoint() const {
-  if (failures_.inARow > 0) return failures_.firstOne;
-  return pbc_ ? pbc_->resumePoint() : std::nullopt;
-}
-
 bool DiscSession::resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds) {
-  resetFailures();
+  onUserActed();
   return pbc_ && pbc_->resume(point, startSeconds);
 }
 
 void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeconds) {
   if (!disc_) return;
   heldEnd_.reset();
-  itemStart_ = startSeconds;
+  places_.onLoading(pbc_->resumePoint(), startSeconds);
   const vcd::VcdStreamRegistry::Stream stream = registry_.registerStream(disc_->image, lba, sectorCount);
   itemBroken_ = stream.broken;
   // mpv reads "start" when the file loads, so it must be (re)set for every
@@ -316,6 +313,11 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
       idleSince_.start();
     }
   }
+  if (name == QStringLiteral("time-pos") && player_->isOnLoadedFile()) {
+    // Asked again: the change may have been the file before's.
+    const QVariant now = player_->getProperty("time-pos");
+    if (now.isValid()) places_.onPosition(now.toDouble());
+  }
   // An item playing to its end: eof-reached, not end-file, because of
   // keep-open=yes (see MpvPlayer's constructor). It goes back to false
   // when the next item loads, so each item reports its end once. It reaches
@@ -350,8 +352,20 @@ void DiscSession::itemOver(vcd::PbcEngine::ItemEnd how) {
 }
 
 void DiscSession::itemFailed(vcd::PbcEngine::ItemEnd how) {
+  places_.onFailed();
   heldEnd_ = how;
   checkDisc();
+}
+
+void DiscSession::onMpvFileLoaded() {
+  if (!player_->isOnLoadedFile()) return;  // it's about the file before
+  failures_ = {};
+  places_.onOpened();
+}
+
+void DiscSession::onUserActed() {
+  failures_ = {};
+  places_.onUserActed();
 }
 
 void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
@@ -365,10 +379,6 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
   // failure must not skip that one.
   if (playlistEntryId != currentEntryId_) return;
   constexpr int kMaxFailedItemsInARow = 16;
-  if (failures_.inARow == 0) {
-    failures_.firstOne = pbc_->resumePoint();
-    failures_.firstStart = itemStart_;
-  }
   if (++failures_.inARow > kMaxFailedItemsInARow) {
     // Nothing but failures, going round and round: enough of that. Unless
     // there's a menu among them, which can come round as often as it likes:
@@ -377,12 +387,13 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
       giveUp();
       return;
     }
-    resetFailures();
+    failures_ = {};
   }
   if (failures_.inARow == 1) {
     itemFailed(vcd::PbcEngine::ItemEnd::Unplayable);
   } else {
     // The disc was there a moment ago, so there's no waiting for it.
+    places_.onFailed();
     checkDisc();
     itemOver(vcd::PbcEngine::ItemEnd::Unplayable);
   }
@@ -451,8 +462,8 @@ void DiscSession::onDiscChecked(const DiscCheck& check) {
 }
 
 void DiscSession::stopUnasked() {
-  emit aboutToStop();
-  resetFailures();
+  places_.onCutShort();
+  failures_ = {};
   pbc_->onRemoteButton(vcd::RemoteButton::Stop);
 }
 

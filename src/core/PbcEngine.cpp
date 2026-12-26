@@ -594,15 +594,6 @@ void PbcEngine::jumpToEntry(int entryIndex) {
 
 std::optional<PbcEngine::ResumePoint> PbcEngine::resumePoint() const {
   if (!sinkInUse_ || state().kind != State::Kind::Playing) return std::nullopt;
-  if (itemOver_) {
-    // Left by a node before, or the last of its list, which is only waiting
-    // to move on.
-    if (!hasItem_) return std::nullopt;
-    const auto& list = currentDescriptor_;
-    if (list && list->type == PsdType::Playlist && playlistIndex_ >= static_cast<int>(list->items.size())) {
-      return std::nullopt;
-    }
-  }
   return playing_;
 }
 

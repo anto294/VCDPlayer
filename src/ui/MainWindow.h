@@ -76,7 +76,6 @@ class MainWindow : public QMainWindow {
   // Opens the disc in a drive; DiscSession reads it in the background and
   // onDriveOpenFinished() takes it from there.
   void openDrive(const QString& device);
-  void readDrive(const QString& device);
   void onDriveOpenFinished(bool ok, const QString& errorMessage);
   // The remote panel's title and status line, from the disc's last state.
   void showDiscStatus();
@@ -91,8 +90,7 @@ class MainWindow : public QMainWindow {
   // Resume support: the open disc's playback position is saved (or
   // forgotten, when not in the middle of a video) when it's closed, and
   // offered back the next time it's opened. See saveResumePoint().
-  // unasked: it isn't the user who's leaving it, the disc has to be stopped.
-  void saveResumePoint(bool unasked = false);
+  void saveResumePoint();
   // "Go to chapter": one entry per ENTRIES.VCD entry of the open disc.
   void fillChapterMenu(QMenu* menu);
   bool offerResume(const QString& path);  // path: a resumeKey()
@@ -176,9 +174,6 @@ class MainWindow : public QMainWindow {
   int firstChoice_ = 1;
   bool discHasPbc_ = false;
   bool itemUnreadable_ = false;  // see DiscSession::itemUnreadable()
-  // The disc was stopped unasked (DiscSession::aboutToStop()), in the middle
-  // of something: the resume point saved then is good until it plays again.
-  bool cutShort_ = false;
   bool askingToResume_ = false;  // offerResume()'s question is on screen
   bool playerIdle_ = true;       // mpv's core-idle
   VideoWidget* video_;

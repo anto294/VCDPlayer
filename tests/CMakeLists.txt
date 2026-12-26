@@ -6,6 +6,7 @@ add_executable(vcdcore_tests
     test_disc.cpp
     test_parsers.cpp
     test_pbc.cpp
+    test_place.cpp
     test_stream.cpp
 )
 find_package(Threads REQUIRED)

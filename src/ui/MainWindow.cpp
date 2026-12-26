@@ -40,7 +40,6 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <utility>
 #include <vector>
 
@@ -63,10 +62,6 @@ constexpr int kToggleRailWidth = 36;  // permanent slot for panelToggleButton_, 
 constexpr int kMaxRecentDiscs = 10;
 constexpr int kMaxResumePoints = 20;
 constexpr const char* kRepeats = "repeats";  // on a QAction whose shortcut can be held down
-// Only worth resuming: a real video (not a still or a short clip), not
-// just started and not about to end.
-constexpr double kResumeMinDuration = 120;
-constexpr double kResumeMargin = 30;
 
 // mpv's software renderer defaults to zimg for the actual scale step
 // (sws-allow-zimg=yes by default) when it's compiled in, as it is here —
@@ -433,7 +428,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     discState_ = static_cast<int>(vcd::PbcEngine::State::Kind::Loading);
     discHasPbc_ = pbcEnabled;
     itemUnreadable_ = false;
-    cutShort_ = false;
     showDiscStatus();
     updateMpris();
   });
@@ -443,15 +437,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     choiceCount_ = choiceCount;
     firstChoice_ = firstChoice;
     itemUnreadable_ = false;
-    if (!session_->isIdle()) cutShort_ = false;
     showDiscStatus();
     updateMpris();
   });
   connect(session_, &DiscSession::startRequested, this, &MainWindow::startOver);
-  connect(session_, &DiscSession::aboutToStop, this, [this]() {
-    saveResumePoint(true);
-    if (!session_->isIdle()) cutShort_ = true;
-  });
   connect(session_, &DiscSession::itemUnreadable, this, [this]() {
     itemUnreadable_ = true;
     showDiscStatus();
@@ -461,7 +450,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     updateMpris();
   });
   connect(session_, &DiscSession::driveOpenFinished, this, &MainWindow::onDriveOpenFinished);
-  connect(session_, &DiscSession::discChanged, this, [this]() { readDrive(session_->source()); });
+  connect(session_, &DiscSession::discChanged, this, [this]() { openDrive(session_->source()); });
   connect(session_, &DiscSession::lookingForDiscChanged, this, &MainWindow::showDiscStatus);
 
   applyViewSettingsToUi();
@@ -591,7 +580,9 @@ void MainWindow::fillChapterMenu(QMenu* menu) {
             : tr("Chapter %1  (track %2)").arg(i + 1).arg(entry.track - 1);
     QAction* action = menu->addAction(label);
     const int index = static_cast<int>(i);
-    connect(action, &QAction::triggered, this, [this, index]() { session_->jumpToChapter(index); });
+    connect(action, &QAction::triggered, this, [this, index]() {
+      if (!askingToResume_) session_->jumpToChapter(index);  // see sendRemoteButton()
+    });
   }
 }
 
@@ -882,12 +873,8 @@ void MainWindow::addDriveMenu(QMenu* parent) {
 }
 
 void MainWindow::openDrive(const QString& device) {
-  saveResumePoint();  // for the disc being replaced, if any
-  readDrive(device);
-}
-
-void MainWindow::readDrive(const QString& device) {
 #ifdef VCDPLAYER_HAVE_CD_DRIVES
+  saveResumePoint();  // for the disc being replaced, if any
   // The busy cursor is popped by onDriveOpenFinished(), which follows
   // every DiscSession::openDrive() exactly once.
   QGuiApplication::setOverrideCursor(Qt::BusyCursor);
@@ -982,46 +969,23 @@ QVariantList withoutDisc(QVariantList list, const QString& path) {
   return list;
 }
 
-// Whether a stream is one of the disc's videos, or part of one, rather than a
-// picture or clip of its menus.
-bool isVideo(const vcd::LoadedDisc& disc, int64_t streamLba) {
-  return std::any_of(disc.trackStreams.begin(), disc.trackStreams.end(), [streamLba](const auto& track) {
-    const vcd::StreamRef& video = track.second;
-    return streamLba >= video.lba && streamLba < video.lba + video.sectorCount;
-  });
-}
-
 }  // namespace
 
-void MainWindow::saveResumePoint(bool unasked) {
-  const vcd::LoadedDisc* disc = session_->disc();
-  if (!disc) return;
-  const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
-  const QVariant length = player_->getProperty("duration");  // not for one that's damaged at its end
-  const QVariant position = player_->getProperty("time-pos");
-  // The disc hasn't started, while it's being asked whether to resume it, or
-  // the video is still being opened, or looked through for where to go on,
-  // which takes a drive some time: what was saved still holds.
-  const bool notYet = point && !position.isValid();
-  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || cutShort_ || (notYet && !unasked)) return;
-
-  const double time = notYet ? session_->itemStart() : position.toDouble();
-  const double duration = length.isValid() ? length.toDouble() : std::numeric_limits<double>::infinity();
-  // Anything else (a menu, stopped, the end, a still, the first or last
-  // moments of a video) means the disc was left on purpose: forget it. If
-  // it wasn't, any moment of a video will do.
-  const bool inTheMiddle = duration >= kResumeMinDuration && time >= kResumeMargin && time <= duration - kResumeMargin;
+void MainWindow::saveResumePoint() {
+  // While it's being asked whether to resume it, the disc hasn't started:
+  // what was saved still holds.
+  if (!session_->disc() || discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading)) return;
   const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
-  if (point && (inTheMiddle || (unasked && isVideo(*disc, point->streamLba)))) {
+  if (const std::optional<vcd::Place> place = session_->place(); place && place->isWorthKeeping()) {
     list.prepend(QVariantMap{
         {QStringLiteral("path"), path},
-        {QStringLiteral("lba"), static_cast<qlonglong>(point->streamLba)},
-        {QStringLiteral("sectors"), static_cast<qlonglong>(point->streamSectors)},
-        {QStringLiteral("track"), point->plainTrack},
-        {QStringLiteral("psd"), static_cast<qlonglong>(point->psdOffset)},
-        {QStringLiteral("index"), point->playlistIndex},
-        {QStringLiteral("time"), time},
+        {QStringLiteral("lba"), static_cast<qlonglong>(place->point.streamLba)},
+        {QStringLiteral("sectors"), static_cast<qlonglong>(place->point.streamSectors)},
+        {QStringLiteral("track"), place->point.plainTrack},
+        {QStringLiteral("psd"), static_cast<qlonglong>(place->point.psdOffset)},
+        {QStringLiteral("index"), place->point.playlistIndex},
+        {QStringLiteral("time"), place->seconds},
     });
     while (list.size() > kMaxResumePoints) list.removeLast();
   }
@@ -1073,11 +1037,15 @@ void MainWindow::openDiscPath(const QString& cuePath) {
 }
 
 void MainWindow::startOver() {
-  if (!cutShort_ || !offerResume(resumeKey())) session_->start();
+  saveResumePoint();
+  const std::optional<vcd::Place> place = session_->place();
+  if (!place || !place->cutShort || !offerResume(resumeKey())) session_->start();
 }
 
 void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) {
-  if (askingToResume_) return;  // the desktop's media keys still get here: the question comes first
+  // The desktop's media keys, and menus in its panel, still get here: the
+  // question comes first.
+  if (askingToResume_) return;
   session_->sendRemoteButton(btn, number);
 }
 

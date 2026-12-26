@@ -24,6 +24,7 @@ add_library(vcdcore STATIC
     src/core/Iso9660.cpp
     src/core/VcdMeta.cpp
     src/core/PbcEngine.cpp
+    src/core/PlaceTracker.cpp
     src/core/DiscLoader.cpp
     src/core/DiscStream.cpp
     src/core/MpegTiming.cpp

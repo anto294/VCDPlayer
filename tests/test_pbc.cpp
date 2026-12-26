@@ -1179,17 +1179,6 @@ TEST(entry_item_past_its_track_is_unplayable) {
   CHECK_EQ(host.lastTrack(), 3);
 }
 
-TEST(no_resume_point_in_a_play_list_that_is_over) {
-  // One item, then a wait without end (255) for the user to do something.
-  PsdBuilder b;
-  b.playlist(0, {.items = {2}, .wait = 255, .next = PsdBuilder::slot(0)});
-  Engine e(b);
-  e.engine.start();
-  CHECK(e.engine.resumePoint().has_value());
-  e.engine.onEof();
-  CHECK(!e.engine.resumePoint().has_value());
-}
-
 TEST(going_back_in_what_the_last_list_left_on_screen) {
   // The end comes in a list, or a node, that has nothing to show of its own.
   for (const bool selection : {false, true}) {

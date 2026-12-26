@@ -15,6 +15,7 @@
 #include "../core/DiscError.h"
 #include "../core/DiscLoader.h"
 #include "../core/PbcEngine.h"
+#include "../core/PlaceTracker.h"
 #ifdef VCDPLAYER_HAVE_CD_DRIVES
 #include "../drive/CdDrive.h"
 #endif
@@ -73,13 +74,9 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   bool isFromDrive() const { return fromDrive_; }
   // Plays from ENTRIES.VCD entry `index` (see PbcEngine::jumpToEntry()).
   void jumpToChapter(int index);
-  // Resume support (see PbcEngine::ResumePoint): the point is saved along
-  // with mpv's time-pos, and handed back to resume() on a later open.
-  // After items that can't be read, it's the first of them.
-  std::optional<vcd::PbcEngine::ResumePoint> resumePoint() const;
-  // Where that item was to start, for one that mpv hasn't opened yet, or
-  // couldn't.
-  double itemStart() const { return failures_.inARow > 0 ? failures_.firstStart : itemStart_; }
+  // Resume support: where the disc is, to be saved, and handed back to
+  // resume() on a later open.
+  std::optional<vcd::Place> place() const { return places_.place(); }
   bool resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds);
 
  signals:
@@ -96,10 +93,6 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // Play was pressed with the disc stopped or at its end, and it's there:
   // it's to be started, with start() or resume().
   void startRequested();
-  // The disc is about to be stopped, but not because the user said so: it
-  // can't be read any more, or isn't there. The last moment to see where it
-  // has got to.
-  void aboutToStop();
   // There's another disc in the drive that the open one came from, to be
   // opened in its place. (Or none, if it was about to be started over: that
   // tells the user.) The open one has been stopped.
@@ -164,7 +157,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // onMpvEndFile()).
   int64_t currentEntryId_ = -1;
   std::shared_ptr<const std::atomic<bool>> itemBroken_;  // VcdStreamRegistry::Stream::broken of that item
-  double itemStart_ = 0;
+  vcd::PlaceTracker places_;
 
   // The current item is over: the disc goes on from there.
   void itemOver(vcd::PbcEngine::ItemEnd how);
@@ -178,12 +171,11 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // that it did, or the user doing something.
   struct Failures {
     int inARow = 0;
-    std::optional<vcd::PbcEngine::ResumePoint> firstOne;  // see resumePoint() and itemStart()
-    double firstStart = 0;
     bool menuOpen = false;  // there was a menu to choose from in the meantime
   };
   Failures failures_;
-  void resetFailures() { failures_ = {}; }
+  void onMpvFileLoaded();
+  void onUserActed();
 
   // Looks for the disc, and stops playback if it's gone, or sees to it that
   // another one in its place is opened. Or, toStart: has the disc started if
@@ -200,7 +192,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // Whether a disc in a drive hasn't played for long enough to be changed.
   bool hasRested() const;
   QElapsedTimer idleSince_;  // since when nothing plays, if so
-  // Stops, as if Stop had been pressed: Play starts the disc over.
+  // Stops, as if Stop had been pressed, but for the place() that it stays at.
   void stopUnasked();
   // The same, saying that the disc can't be read.
   void giveUp();
