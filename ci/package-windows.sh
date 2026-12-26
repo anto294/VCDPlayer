@@ -21,6 +21,25 @@ cp "$exe" "$dist_dir/"
 shaders_dir="$(dirname "$exe")/shaders"
 [ -d "$shaders_dir" ] && cp -r "$shaders_dir" "$dist_dir/"
 
+# Qt loads its plugins at runtime, so they're not among the .exe's imports.
+# Without the platform one it can't create a window at all ("no Qt platform
+# plugin could be initialized"); without the style one, which has changed name
+# in Qt 6.7, it falls back to the looks of Windows 95.
+bundle_plugin() {  # folder, then the names it may have
+  local folder="$1" name plugin
+  shift
+  for name in "$@"; do
+    plugin="$(find "$prefix" -ipath "*/plugins/$folder/$name" -print -quit)"
+    [ -n "$plugin" ] || continue
+    mkdir -p "$dist_dir/$folder"
+    cp "$plugin" "$dist_dir/$folder/"
+    queue+=("$dist_dir/$folder/$name")
+    return
+  done
+  echo "no $folder/{$*} under $prefix" >&2
+  exit 1
+}
+
 # Deliberately not `ldd`: MSYS2's ldd resolves a native (non-MSYS) PE
 # executable's imports by actually running it, which for a Qt6 GUI app
 # means it launches the app and blocks on its event loop instead of
@@ -31,6 +50,8 @@ direct_deps() {
 
 declare -A seen
 queue=("$dist_dir/$(basename "$exe")")
+bundle_plugin platforms qwindows.dll
+bundle_plugin styles qmodernwindowsstyle.dll qwindowsvistastyle.dll
 while [ "${#queue[@]}" -gt 0 ]; do
   bin="${queue[0]}"
   queue=("${queue[@]:1}")
@@ -44,22 +65,6 @@ while [ "${#queue[@]}" -gt 0 ]; do
     fi
   done
 done
-
-# Without its platform plugin Qt can't create a window at all ("no Qt
-# platform plugin could be initialized"); it isn't picked up by ldd because
-# Qt loads it at runtime, not at link time.
-platform_plugin="$(find "$prefix" -iname 'qwindows.dll' | head -n1)"
-[ -n "$platform_plugin" ] || { echo "qwindows.dll not found under $prefix" >&2; exit 1; }
-mkdir -p "$dist_dir/platforms"
-cp "$platform_plugin" "$dist_dir/platforms/"
-
-# Native-looking widgets instead of the generic fallback style; skip
-# silently if this MSYS2 Qt6 package build doesn't ship it.
-style_plugin="$(find "$prefix" -iname 'qwindowsvistastyle.dll' | head -n1)"
-if [ -n "$style_plugin" ]; then
-  mkdir -p "$dist_dir/styles"
-  cp "$style_plugin" "$dist_dir/styles/"
-fi
 
 (cd dist && zip -r "${out_name}.zip" "$(basename "$dist_dir")")
 echo "Wrote dist/${out_name}.zip"
