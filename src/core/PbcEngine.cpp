@@ -300,35 +300,38 @@ void PbcEngine::jumpImmediately(int64_t byteOffset) {
   goTo(byteOffset);
 }
 
-bool PbcEngine::playItemRef(const ItemRef& itemRef) {
+std::optional<StreamRef> PbcEngine::streamOf(const ItemRef& itemRef) const {
   if (itemRef.kind == ItemRef::Kind::Track) {
     const auto it = trackStreams_.find(itemRef.track);
-    if (it == trackStreams_.end()) return false;
-    load(it->second);
-    return true;
+    if (it != trackStreams_.end()) return it->second;
   }
 
   if (itemRef.kind == ItemRef::Kind::Segment) {
     const auto it = segmentStreams_.find(itemRef.segmentNumber);
-    if (it == segmentStreams_.end()) return false;
-    load(it->second);
-    return true;
+    if (it != segmentStreams_.end()) return it->second;
   }
 
   if (itemRef.kind == ItemRef::Kind::Entry) {
-    if (itemRef.entryIndex < 0 || static_cast<size_t>(itemRef.entryIndex) >= entriesFile_.entries.size()) return false;
+    if (itemRef.entryIndex < 0 || static_cast<size_t>(itemRef.entryIndex) >= entriesFile_.entries.size()) {
+      return std::nullopt;
+    }
     const EntriesEntry& entry = entriesFile_.entries[itemRef.entryIndex];
     const auto it = trackStreams_.find(entry.track);
-    if (it == trackStreams_.end()) return false;
+    if (it == trackStreams_.end()) return std::nullopt;
     const int64_t startSector = std::max<int64_t>(0, entry.isoLba - it->second.lba);
     // An entry past the end of the track it names (inconsistent ENTRIES.VCD)
     // would make an empty or negative-length stream: treat it as unplayable.
-    if (startSector >= it->second.sectorCount) return false;
-    load(StreamRef{it->second.lba + startSector, it->second.sectorCount - startSector});
-    return true;
+    if (startSector >= it->second.sectorCount) return std::nullopt;
+    return StreamRef{it->second.lba + startSector, it->second.sectorCount - startSector};
   }
 
-  return false;  // None/Unknown: nothing to play
+  return std::nullopt;  // None/Unknown: nothing to play
+}
+
+bool PbcEngine::playItemRef(const ItemRef& itemRef) {
+  const std::optional<StreamRef> stream = streamOf(itemRef);
+  if (stream) load(*stream);
+  return stream.has_value();
 }
 
 void PbcEngine::onEof(ItemEnd how) {
@@ -492,6 +495,23 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
 }
 
 void PbcEngine::nextWithoutList() {
+  if (!currentDescriptor_) return;
+  const PsdDescriptor& d = *currentDescriptor_;
+  if (d.type == PsdType::Playlist) {
+    for (int i = playlistIndex_ + 1; i < static_cast<int>(d.items.size()); i++) {
+      if (!streamOf(d.items[i].ref)) continue;
+      cancelWait();
+      paused_ = false;
+      playlistIndex_ = i - 1;
+      playNextPlaylistItem();
+      return;
+    }
+  } else if (const std::optional<int64_t> target = timeoutTarget(d); target && *target != currentOffset_) {
+    if (listAt(*target)) {
+      goToChosen(*target);
+      return;
+    }
+  }
   // While something plays, or is to follow anyway, that's better than the
   // disc's end.
   const bool goesOn = wait_ || (sinkInUse_ && !itemOver_);

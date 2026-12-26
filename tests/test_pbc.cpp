@@ -910,26 +910,55 @@ TEST(videos_go_on_where_the_menus_break_off) {
   }
 }
 
-TEST(next_leaves_it_to_a_disc_that_goes_on_by_itself) {
-  // To the menu, after its last video: while that plays, while the disc
-  // waits, under Pause, and after going back in the video.
-  PsdBuilder b;
-  b.selection(0, {.item = 40, .totime = 5, .timeout = PsdBuilder::slot(1), .next = 0x7000});
-  b.selection(1, {.item = 6, .choices = {PsdBuilder::slot(0)}});
-  for (const int how : {0, 1, 2, 3}) {
-    Engine e(b);
-    e.engine.start();
-    if (how > 0) e.engine.onEof();
-    if (how == 2) e.engine.onRemoteButton(RemoteButton::Pause);
-    if (how == 3) e.engine.onPlayingAgain();
-    e.engine.onRemoteButton(RemoteButton::Next);
-    CHECK_EQ(e.host.loadedTracks.size(), size_t{1});
-    CHECK_EQ(e.host.stops, 0);
-    CHECK(e.engine.state().kind == Kind::Playing);
-    if (how == 0 || how == 3) e.engine.onEof();
-    if (how == 2) e.engine.onRemoteButton(RemoteButton::Play);
-    e.host.fire(TimerId::Navigation);
-    CHECK_EQ(e.host.lastTrack(), 6);
+TEST(next_past_a_damaged_list) {
+  constexpr uint16_t kBroken = 0x7000;
+  // To where the current node leads by itself, or else to the next video.
+  for (const int item : {5, 40}) {
+    for (const int target : {1, 0, 9}) {  // a menu; the same node again; a damaged one
+      PsdBuilder b;
+      b.selection(0, {.item = item, .totime = 5, .timeout = PsdBuilder::slot(target), .next = kBroken});
+      b.selection(1, {.item = 30, .choices = {PsdBuilder::slot(0)}});
+      // While it plays, while the disc waits, under Pause, and after going
+      // back in it.
+      for (const int how : {0, 1, 2, 3}) {
+        Engine e(b);
+        e.engine.start();
+        if (how > 0) e.engine.onEof();
+        if (how == 2) e.engine.onRemoteButton(RemoteButton::Pause);
+        if (how == 3) e.engine.onPlayingAgain();
+        e.engine.onRemoteButton(RemoteButton::Next);
+        CHECK_EQ(e.host.stops, 0);
+        CHECK(e.engine.state().kind == (target == 1 ? Kind::Menu : Kind::Playing));
+        if (target == 1) {
+          CHECK_EQ(e.host.lastTrack(), 30);
+        } else if (item == 5) {
+          CHECK_EQ(e.host.lastTrack(), 6);
+        } else {
+          CHECK_EQ(e.host.loadedTracks.size(), size_t{1});  // the last video goes on
+        }
+      }
+    }
+  }
+  // To the current list's next item that can be played, or else to the next
+  // video.
+  for (const int item : {5, 40}) {
+    for (const bool another : {false, true}) {
+      PsdBuilder b;
+      if (another) b.playlist(0, {.items = {item, 99, 0, 3}, .wait = 5, .next = kBroken});
+      if (!another) b.playlist(0, {.items = {item, 99, 0}, .wait = 255, .next = kBroken});  // 99 isn't on the disc
+      for (const bool over : {false, true}) {
+        Engine e(b);
+        e.engine.start();
+        if (over) e.engine.onEof();
+        const bool ends = !another && item == 40 && over;  // there's nothing more
+        e.engine.onRemoteButton(RemoteButton::Next);
+        CHECK(e.engine.state().kind == (ends ? Kind::End : Kind::Playing));
+        if (!ends) {
+          CHECK_EQ(e.host.stops, 0);
+          CHECK_EQ(e.host.lastTrack(), another ? 3 : item == 5 ? 6 : 40);
+        }
+      }
+    }
   }
 }
 
