@@ -81,7 +81,7 @@ std::optional<int> PbcEngine::neighborTrack(int trackNumber, bool next) const {
   return it != trackStreams_.begin() ? std::optional<int>(std::prev(it)->first) : std::nullopt;
 }
 
-void PbcEngine::playPlainTrack(int trackNumber) {
+void PbcEngine::playPlainTrack(int trackNumber, bool goingBack) {
   const auto it = trackStreams_.find(trackNumber);
   if (it == trackStreams_.end()) {
     end();
@@ -93,6 +93,7 @@ void PbcEngine::playPlainTrack(int trackNumber) {
   cancelWait();
   plainTrack_ = trackNumber;
   load(it->second);
+  goingBack_ = goingBack;
   notify();
 }
 
@@ -325,9 +326,11 @@ void PbcEngine::onEof(ItemEnd how) {
   }
   if (!loaded_) return;  // a picture left by a node before: not this one's
   if (plainTrack_) {
-    // No PBC: simply advance to the next video track.
-    const std::optional<int> next = neighborTrack(*plainTrack_, true);
-    goOn([this, next]() { next ? playPlainTrack(*next) : end(); });
+    // No PBC: simply advance to the next video track. One that can't be read
+    // is passed over the way the user was going.
+    const bool back = how == ItemEnd::Unplayable && goingBack_ && neighborTrack(*plainTrack_, false);
+    const std::optional<int> next = neighborTrack(*plainTrack_, !back);
+    goOn([this, next, back]() { next ? playPlainTrack(*next, back) : end(); });
     return;
   }
 
@@ -413,7 +416,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     }
     // Prev on the first track restarts it; Next on the last does nothing.
     if (const std::optional<int> target = neighborTrack(*plainTrack_, btn == RemoteButton::Next)) {
-      playPlainTrack(*target);
+      playPlainTrack(*target, btn == RemoteButton::Prev);
     } else if (btn == RemoteButton::Prev) {
       playPlainTrack(*plainTrack_);
     }
@@ -491,6 +494,7 @@ void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   loaded_ = stream;
   listOver_ = false;
   itemOver_ = false;
+  goingBack_ = false;
   sinkInUse_ = true;
   paused_ = false;  // see sink_->play() below
   sink_->loadAndPlay(stream.lba, stream.sectorCount, startSeconds);

@@ -172,7 +172,7 @@ class PbcEngine {
   // Stops the clock of the running wait: held, or put off.
   void suspendWait(Wait::State state);
   void cancelWait();
-  void playPlainTrack(int trackNumber);
+  void playPlainTrack(int trackNumber, bool goingBack = false);
   // The closest video track after (or before) `trackNumber`, if any.
   std::optional<int> neighborTrack(int trackNumber, bool next) const;
   void end();
@@ -207,6 +207,7 @@ class PbcEngine {
   bool itemOver_ = false;            // what the sink shows has come to its end
   std::optional<Wait> wait_;         // see isWaiting()
   std::optional<int> plainTrack_;
+  bool goingBack_ = false;      // plainTrack_ comes from Previous
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)

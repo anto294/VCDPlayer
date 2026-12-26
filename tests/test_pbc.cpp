@@ -459,6 +459,25 @@ TEST(any_list_that_nothing_follows_is_the_end) {
   }
 }
 
+TEST(previous_gets_past_a_track_that_cannot_be_read) {
+  Engine e(PsdBuilder{}, {});
+  e.engine.start();
+  for (int i = 0; i < 3; i++) e.engine.onRemoteButton(RemoteButton::Next);
+  CHECK_EQ(e.host.lastTrack(), 5);
+  e.engine.onRemoteButton(RemoteButton::Prev);
+  e.engine.onEof(ItemEnd::Unplayable);
+  CHECK_EQ(e.host.lastTrack(), 3);
+  e.engine.onEof();  // this one plays, and forward it goes
+  CHECK_EQ(e.host.lastTrack(), 4);
+  e.engine.onEof(ItemEnd::Unplayable);
+  CHECK_EQ(e.host.lastTrack(), 5);
+  // The first one can't be read, and there's nothing before it.
+  for (int i = 0; i < 3; i++) e.engine.onRemoteButton(RemoteButton::Prev);
+  CHECK_EQ(e.host.lastTrack(), 2);
+  e.engine.onEof(ItemEnd::Unplayable);
+  CHECK_EQ(e.host.lastTrack(), 3);
+}
+
 TEST(playlist_skips_what_cannot_be_read) {
   PsdBuilder b;
   b.playlist(0, {.items = {2, 3, 4}, .wait = 30, .next = PsdBuilder::slot(1)});
