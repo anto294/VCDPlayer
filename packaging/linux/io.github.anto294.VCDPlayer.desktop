@@ -8,6 +8,7 @@ Comment[it]=Riproduci i Video CD e le loro immagini disco, menu compresi
 Exec=VCDPlayer %f
 Icon=io.github.anto294.VCDPlayer
 Terminal=false
+StartupWMClass=VCD Player
 Categories=AudioVideo;Video;Player;
 MimeType=application/x-cue;
 Keywords=vcd;video cd;cue;bin;karaoke;pbc;

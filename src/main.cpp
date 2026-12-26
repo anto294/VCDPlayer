@@ -49,6 +49,9 @@ int main(int argc, char** argv) {
   app.setApplicationVersion(QStringLiteral(VCDPLAYER_VERSION));
   app.setOrganizationName("VCD Player");
   app.setWindowIcon(AppIcon());
+  // The name of the .desktop file (packaging/linux/), which is how a Linux
+  // desktop knows the window for the program it has an icon and an entry for.
+  app.setDesktopFileName("io.github.anto294.VCDPlayer");
 
   MainWindow window;
   window.show();

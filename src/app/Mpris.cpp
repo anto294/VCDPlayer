@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QGuiApplication>
 
 namespace {
 
@@ -75,9 +76,8 @@ void Mpris::notifyChanged(const QVariantMap& changed) {
 }
 
 QString MprisRootAdaptor::desktopEntry() const {
-  // The .desktop file's name without extension (packaging/linux/), so the
-  // desktop can show the app's own name and icon for it.
-  return QStringLiteral("io.github.anto294.VCDPlayer");
+  // So the desktop can show the app's own name and icon for it.
+  return QGuiApplication::desktopFileName();
 }
 
 MprisPlayerAdaptor::MprisPlayerAdaptor(Mpris* mpris) : QDBusAbstractAdaptor(mpris), mpris_(mpris) {
