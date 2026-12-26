@@ -7,6 +7,32 @@
 
 namespace vcd {
 
+namespace {
+
+constexpr int kPlayForever = -1;
+
+// Where a selection node goes when nobody picks anything. Discs routinely
+// use nos=0 selection nodes with totime=0 as "play this, then go there", and
+// point only timeoutOfs (not nextOfs) at the follow-up list.
+std::optional<int64_t> timeoutTarget(const PsdDescriptor& d) {
+  PsdOfs target = d.timeoutOfs;
+  if (target.kind != PsdOfs::Kind::Offset) target = d.defaultOfs;
+  if (target.kind != PsdOfs::Kind::Offset && d.choices.empty()) target = d.nextOfs;
+  if (target.kind != PsdOfs::Kind::Offset) return std::nullopt;
+  return target.byteOffset;
+}
+
+// How many times a selection node's item plays: `loop`, low 7 bits, where 0
+// is for ever. That's for menus: a node with nothing to choose but somewhere
+// to go next would never get there.
+int selectionPlays(const PsdDescriptor& d) {
+  const int loop = static_cast<int>(static_cast<unsigned>(d.loop) & 0x7fu);
+  if (loop > 0) return loop;
+  return d.choices.empty() && timeoutTarget(d) ? 1 : kPlayForever;
+}
+
+}  // namespace
+
 PbcEngine::PbcEngine(VcdInfo info, EntriesFile entriesFile, std::vector<uint8_t> lot, std::vector<uint8_t> psd,
                      std::map<int, StreamRef> trackStreams, std::map<int, StreamRef> segmentStreams,
                      IPlaybackSink* sink, ITimerHost* timerHost)
@@ -94,11 +120,9 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
     return;
   }
 
-  // Selection: its item plays `loop` times (low 7 bits; 0x7f = forever),
-  // and only once it's done does the totime wait (and then the jump to
-  // the timeout list) start.
-  const int loopCount = static_cast<int>(static_cast<unsigned>(d.loop) & 0x7fu);
-  selectionPlaysLeft_ = loopCount == 0x7f ? -1 : std::max(1, loopCount);
+  // Selection: only once its item is done playing does the totime wait (and
+  // then the jump to the timeout list) start.
+  selectionPlaysLeft_ = selectionPlays(d);
   notify();
   if (!playItemRef(d.item.ref)) startSelectionWait();  // nothing to play: wait right away
 }
@@ -129,15 +153,9 @@ void PbcEngine::startSelectionWait() {
   const std::optional<int64_t> waitMs = totimeToMs(d.totime);
   if (!waitMs) return;  // totime 255: wait for a choice indefinitely
 
-  // Where the node goes when nobody picks anything. Discs routinely use
-  // nos=0 selection nodes with totime=0 as "play this, then go there", and
-  // point only timeoutOfs (not nextOfs) at the follow-up list.
-  PsdOfs target = d.timeoutOfs;
-  if (target.kind != PsdOfs::Kind::Offset) target = d.defaultOfs;
-  if (target.kind != PsdOfs::Kind::Offset && d.choices.empty()) target = d.nextOfs;
-  if (target.kind != PsdOfs::Kind::Offset) return;
-
-  const int64_t offset = target.byteOffset;
+  const std::optional<int64_t> target = timeoutTarget(d);
+  if (!target) return;
+  const int64_t offset = *target;
   if (*waitMs == 0) {
     jumpImmediately(offset);
   } else {
@@ -189,7 +207,7 @@ bool PbcEngine::playItemRef(const ItemRef& itemRef) {
   return false;  // None/Unknown: nothing to play
 }
 
-void PbcEngine::onEof() {
+void PbcEngine::onEof(bool instantly) {
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
     if (const std::optional<int> next = neighborTrack(*plainTrack_, true)) {
@@ -209,12 +227,13 @@ void PbcEngine::onEof() {
   if (d.type == PsdType::Selection) {
     // Replay the item until its loop count runs out, then start waiting
     // (once: a stray EOF after that must not restart the item).
-    if (selectionPlaysLeft_ < 0 || selectionPlaysLeft_ > 1) {
-      if (selectionPlaysLeft_ > 1) selectionPlaysLeft_--;
-      playItemRef(d.item.ref);
-    } else if (selectionPlaysLeft_ == 1) {
-      selectionPlaysLeft_ = 0;
+    if (selectionPlaysLeft_ == 0) return;
+    if (selectionPlaysLeft_ != kPlayForever) selectionPlaysLeft_--;
+    if (instantly) selectionPlaysLeft_ = 0;
+    if (selectionPlaysLeft_ == 0) {
       startSelectionWait();
+    } else {
+      playItemRef(d.item.ref);
     }
   }
 }
@@ -408,11 +427,13 @@ bool PbcEngine::resume(const ResumePoint& p, double startSeconds) {
     plainTrack_ = p.plainTrack;
   } else {
     plainTrack_.reset();
+    // Its loop count isn't kept: this is the last time, unless they're endless.
+    if (d && d->type == PsdType::Selection) {
+      selectionPlaysLeft_ = selectionPlays(*d) == kPlayForever ? kPlayForever : 1;
+    }
     currentDescriptor_ = std::move(d);
     currentOffset_ = p.psdOffset;
     playlistIndex_ = p.playlistIndex;
-    // Resuming plays the item once more at most; its loop count restarts.
-    selectionPlaysLeft_ = 1;
   }
   load(StreamRef{p.streamLba, p.streamSectors}, startSeconds);
   notify();

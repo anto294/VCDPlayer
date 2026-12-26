@@ -25,7 +25,10 @@ DiscSession::DiscSession(MpvPlayer* player, QObject* parent) : QObject(parent), 
 
   connect(player_, &MpvPlayer::propertyChanged, this, &DiscSession::onMpvPropertyChanged);
   connect(player_, &MpvPlayer::endFile, this, &DiscSession::onMpvEndFile);
-  connect(player_, &MpvPlayer::fileLoaded, this, [this]() { failedItemsInARow_ = 0; });
+  connect(player_, &MpvPlayer::fileLoaded, this, [this]() {
+    failedItemsInARow_ = 0;
+    sinceLoaded_.start();
+  });
 }
 
 DiscSession::~DiscSession() {
@@ -253,7 +256,10 @@ void DiscSession::onMpvPropertyChanged(const QString& name, const QVariant& valu
   // when the next item loads, so each item reports its end once. It reaches
   // us queued, though: if a key press has made the engine load another item
   // meanwhile, the end of the one before must not skip that.
-  if (name == QStringLiteral("eof-reached") && value.toBool() && pbc_ && player_->atEndOfFile()) pbc_->onEof();
+  if (name != QStringLiteral("eof-reached") || !value.toBool() || !pbc_ || !player_->atEndOfFile()) return;
+  // A still picture is over at once, with the picture left on screen.
+  constexpr qint64 kStillMs = 500;
+  pbc_->onEof(sinceLoaded_.isValid() && sinceLoaded_.elapsed() < kStillMs);
 }
 
 void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
@@ -276,5 +282,5 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
     emit discUnreadable();
     return;
   }
-  pbc_->onEof();
+  pbc_->onEof(true);
 }

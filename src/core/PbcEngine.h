@@ -80,9 +80,11 @@ class PbcEngine {
 
   void onRemoteButton(RemoteButton btn, int number = 0);
 
-  // Call when mpv signals end-of-file due to reaching eof (not for
-  // stop/error/explicit file change).
-  void onEof();
+  // Call when the item being played is over (not when it's stopped or
+  // replaced). instantly: it was as soon as it started, i.e. it's a still
+  // picture, or can't be played. There's nothing to repeat then: a menu that
+  // would, stays as it is and waits for a choice.
+  void onEof(bool instantly = false);
 
   State state() const;
 
@@ -147,7 +149,7 @@ class PbcEngine {
   int64_t currentOffset_ = -1;       // PSD byte offset of currentDescriptor_
   std::optional<StreamRef> loaded_;  // stream last handed to the sink
   std::optional<int> plainTrack_;
-  int selectionPlaysLeft_ = 1;  // -1 = loop forever
+  int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)
   bool ended_ = false;
