@@ -183,6 +183,11 @@ void DiscSession::adopt(vcd::LoadedDisc loaded, const QString& source, bool from
   pbc_ = std::make_unique<vcd::PbcEngine>(disc_->info, disc_->entriesFile, disc_->lot, disc_->psd, disc_->trackStreams,
                                           disc_->segmentStreams, this, this);
   pbc_->onStateChanged = [this](const vcd::PbcEngine::State& s) {
+    // Something else plays already: a chapter, or the menu that Return led to.
+    if (isLookingForDisc() && !isIdle()) {
+      discCheck_->toStart = false;
+      emit lookingForDiscChanged();
+    }
     emit stateChanged(static_cast<int>(s.kind), s.choiceCount, s.firstChoice);
   };
   pbc_->onWaitingChanged = [this]() { emit waitingChanged(); };
@@ -207,6 +212,7 @@ void DiscSession::sendRemoteButton(vcd::RemoteButton btn, int number) {
   if (!pbc_) return;
   resetFailures();
   if (btn == RemoteButton::Play && isIdle()) {
+    if (driveOpenCancelled_) return;  // the disc being opened starts by itself
     // A film of two discs: the first one is over, the second is put in, and
     // Play pressed.
     if (fromDrive_) {
@@ -378,7 +384,6 @@ void DiscSession::onMpvEndFile(int reason, qint64 playlistEntryId) {
 
 void DiscSession::checkDisc(bool toStart) {
   if (!disc_) return;
-  if (toStart && driveOpenCancelled_) return;  // the one being opened starts by itself
   if (discCheck_) {
     if (!toStart || discCheck_->toStart) return;
     discCheck_->toStart = true;
@@ -428,7 +433,7 @@ void DiscSession::onDiscChecked(const DiscCheck& check) {
   using vcd::DiscPresence;
   const std::optional<vcd::PbcEngine::ItemEnd> held = std::exchange(heldEnd_, std::nullopt);
   if (check.answer == DiscPresence::Same) {
-    if (check.toStart && isIdle()) emit startRequested();
+    if (check.toStart) emit startRequested();
     if (held) itemOver(*held);
   } else if (check.toStart || check.answer == DiscPresence::Another) {
     stopUnasked();
