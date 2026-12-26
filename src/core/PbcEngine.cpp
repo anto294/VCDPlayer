@@ -367,7 +367,11 @@ std::optional<PbcEngine::ResumePoint> PbcEngine::resumePoint() const {
     p.plainTrack = *plainTrack_;
   } else if (currentDescriptor_) {
     p.psdOffset = currentOffset_;
-    if (currentDescriptor_->type == PsdType::Playlist) p.playlistIndex = playlistIndex_;
+    if (currentDescriptor_->type == PsdType::Playlist) {
+      // Past its last item, the list is only waiting to move on.
+      if (playlistIndex_ >= static_cast<int>(currentDescriptor_->items.size())) return std::nullopt;
+      p.playlistIndex = playlistIndex_;
+    }
   } else {
     return std::nullopt;
   }
