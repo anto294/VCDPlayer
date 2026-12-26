@@ -953,12 +953,17 @@ QVariantList withoutDisc(QVariantList list, const QString& path) {
 
 void MainWindow::saveResumePoint() {
   if (!session_->disc()) return;
+  const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
+  const QVariant length = player_->getProperty("duration");
+  // The disc hasn't started, while it's being asked whether to resume it, or
+  // the video is still being opened, which takes a drive some time: what was
+  // saved still holds.
+  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || (point && !length.isValid())) return;
+
   const QString path = resumeKey();
   QVariantList list = withoutDisc(loadResumeList(), path);
-
-  const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
   const double time = player_->getProperty("time-pos").toDouble();
-  const double duration = player_->getProperty("duration").toDouble();
+  const double duration = length.toDouble();
   // Anything else (a menu, stopped, the end, a still, the first or last
   // moments of a video) means the disc was left on purpose: forget it.
   if (point && duration >= kResumeMinDuration && time >= kResumeMargin && time <= duration - kResumeMargin) {
@@ -991,10 +996,11 @@ bool MainWindow::offerResume(const QString& path) {
     const auto answer =
         QMessageBox::question(this, tr("Resume playback"), tr("Resume where you left off (%1)?").arg(formatTime(time)),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-    // Answered either way: the point is used up (closing the disc again
-    // saves a fresh one).
-    QSettings().setValue(QStringLiteral("resume"), withoutDisc(loadResumeList(), path));
-    return answer == QMessageBox::Yes && session_->resume(point, time);
+    const bool resumed = answer == QMessageBox::Yes && session_->resume(point, time);
+    // Used up, unless it's where the disc is now: closing it saves a fresh
+    // one, as soon as there is one (see saveResumePoint()).
+    if (!resumed) QSettings().setValue(QStringLiteral("resume"), withoutDisc(loadResumeList(), path));
+    return resumed;
   }
   return false;
 }
