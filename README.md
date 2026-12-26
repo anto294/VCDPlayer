@@ -24,7 +24,8 @@ alongside a plain sequential-playback fallback for discs without PBC.
 
 - Native `.cue`/`.bin` VCD image loading (no mounting/extraction required)
 - Real discs straight from a CD/DVD drive (**File > Open from drive**),
-  playing on past scratched sectors as a hardware player does
+  playing on past scratched sectors as a hardware player does; for the next
+  one, put it in and press Play
 - Full PBC (PlayBack Control) menu navigation, or plain track-by-track
   playback for discs without it
 - **Go to chapter** list (from the disc's `ENTRIES.VCD`, with real start

@@ -3,6 +3,68 @@
 Notable changes to VCD Player, release by release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- The disc in a drive can be changed without opening it by hand: put the
+  next one in and press Play. It used to be played with the chapters and
+  menus of the one before.
+- When a disc goes missing in the middle of a video (taken out, or on a
+  disk that was unplugged), Play offers to go on from there once it's
+  back.
+
+### Changed
+
+- "Open from drive" waits for a disc that was only just put in, instead of
+  saying that there's none.
+- A disc whose menus are damaged, or lead nowhere, plays its videos one
+  after the other instead of ending.
+- A remote key that is held down counts once: it used to choose again in
+  the menu that the first choice led to. Volume and zoom still go on.
+- The digits work with Shift, as on a French keyboard.
+- Yes, No and OK are in Italian, too, when the program is.
+
+### Fixed
+
+- Discs in a drive:
+  - a scratch that runs across the disc held playback up for minutes, and
+    scratches where its chapters start had it take as long to open;
+  - a drive that takes its time to get ready had parts of the disc left
+    out, or all of it refused;
+  - a scratch on the menu files or a directory cost all of it, not just
+    what can't be read.
+- Images: a `.bin` that was renamed, or is in a folder, is found from its
+  `.cue`; `POSTGAP` is taken into account; `DISC.CUE` shows in the open
+  dialog on every desktop.
+- Menus: discs that measure their menus in another unit than usual were
+  misread; Pause let some things go on by themselves; a disc that ends in
+  a play list or a clip stayed on "Playing", and Play did nothing.
+- A disc whose last or only video can't be read just said "End of disc".
+- Where you left off was forgotten if you closed the window while the
+  video was still being opened.
+- "CPU upscaling (sharpen)" did nothing.
+- The picture was coarse after moving the window to a screen with another
+  scale.
+- Escape didn't leave full screen after opening a menu from the keyboard,
+  and going full screen by the window manager's own shortcut left the
+  menus and the panel showing.
+- A long disc name pushed half of the remote panel out of sight.
+- The menu bar kept its colours when the system switched between light
+  and dark, and the times by the progress bar were hard to read in light.
+- Recent discs on a disk that isn't plugged in were forgotten.
+- A screenshot that couldn't be saved was said to lack a picture, and a
+  second one in the same second failed.
+- Linux: the desktop's media widget lost count after a seek, docks showed
+  a generic icon, and the window could freeze for seconds when playback
+  started, waiting for the desktop to keep the screen on.
+- Packages:
+  - the `.deb` couldn't be installed on Debian 13 and later Ubuntus;
+  - Windows: menus and dialogs looked like Windows 95's, and uninstalling
+    took `.cue` files away from the program they had belonged to;
+  - the Flatpak couldn't be installed unless Flathub was set up already.
+- A beta says so in About, in its installer and in its package's version.
+
 ## [v1.2.0-beta.2] - 2026-12-26
 
 A second beta, to replace the first: on Windows that one couldn't open any
