@@ -207,6 +207,7 @@ class PbcEngine {
   int playlistIndex_ = -1;      // item of the current playlist being played
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)
   bool ended_ = false;
+  bool listOver_ = false;  // at the end of a play list that nothing follows
   bool stopped_ = false;
   bool paused_ = false;     // by the user, until Play or the next item
   int immediateJumps_ = 0;  // zero-wait jumps since something last played

@@ -96,6 +96,7 @@ void PbcEngine::playPlainTrack(int trackNumber) {
 }
 
 void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
+  listOver_ = false;
   cancelWait();
   timerHost_->cancelTimeout(TimerId::DigitEntry);
   pendingNumber_ = -1;
@@ -177,7 +178,15 @@ void PbcEngine::playNextPlaylistItem() {
   // Whole list played. With a wait of 255 it stays there until the user
   // does something.
   if (!itemOver_) leaveOnlyPicture();
-  if (totimeToMs(d.delayTime) && d.nextOfs.kind == PsdOfs::Kind::Offset) jumpImmediately(d.nextOfs.byteOffset);
+  if (!totimeToMs(d.delayTime)) return;
+  if (d.nextOfs.kind == PsdOfs::Kind::Offset) {
+    jumpImmediately(d.nextOfs.byteOffset);
+    return;
+  }
+  // Nothing follows: as far as the disc goes, that's its end, and Play starts
+  // it over. But the last picture stays, and Return still leads to the menu.
+  listOver_ = true;
+  notify();
 }
 
 void PbcEngine::waitAfterPlaylistItem() {
@@ -351,6 +360,7 @@ void PbcEngine::selectionItemOver(ItemEnd how) {
 void PbcEngine::onPlayingAgain() {
   if (!sinkInUse_ || !itemOver_) return;
   itemOver_ = false;
+  if (std::exchange(listOver_, false)) notify();
   if (!wait_) return;
   // What was about to follow, follows its next end. The disc was going on,
   // so this plays, rather than sit paused as the player leaves an item that
@@ -409,7 +419,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
   }
   if (btn == RemoteButton::Play) {
     paused_ = false;
-    if (stopped_ || ended_) {
+    if (stopped_ || ended_ || listOver_) {
       start();
     } else if (wait_ && wait_->state == Wait::State::Held) {
       startWait(wait_->ms, wait_->then);
@@ -425,6 +435,7 @@ void PbcEngine::onRemoteButton(RemoteButton btn, int number) {
     currentDescriptor_.reset();
     plainTrack_.reset();
     loaded_.reset();
+    listOver_ = false;
     stopped_ = true;
     sinkInUse_ = false;
     sink_->stop();
@@ -464,6 +475,7 @@ void PbcEngine::end() {
 void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   immediateJumps_ = 0;  // something plays: any chain of empty nodes is over
   loaded_ = stream;
+  listOver_ = false;
   itemOver_ = false;
   sinkInUse_ = true;
   paused_ = false;  // see sink_->play() below
@@ -589,7 +601,7 @@ void PbcEngine::notify() {
 
 PbcEngine::State PbcEngine::state() const {
   if (stopped_) return State{State::Kind::Stopped, 0};
-  if (ended_) return State{State::Kind::End, 0};
+  if (ended_ || listOver_) return State{State::Kind::End, 0};
   if (plainTrack_) return State{State::Kind::Playing, 0};
   if (!currentDescriptor_) return State{State::Kind::Loading, 0};
   if (canChoose()) {

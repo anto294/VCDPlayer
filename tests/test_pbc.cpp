@@ -393,6 +393,44 @@ TEST(what_plays_stops_for_a_node_with_nothing_to_show) {
   CHECK_EQ(quick.host.stops, 1);
 }
 
+TEST(playlist_that_nothing_follows_is_the_end) {
+  for (const int wait : {0, 5}) {
+    PsdBuilder b;
+    b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(1)}});
+    b.playlist(1, {.items = {3}, .wait = wait, .ret = PsdBuilder::slot(0)});
+    Engine e(b);
+    const auto toTheEnd = [&]() {
+      e.engine.onRemoteButton(RemoteButton::Number, 1);
+      CHECK_EQ(e.host.lastTrack(), 3);
+      e.engine.onEof();
+      if (wait != 0) {
+        CHECK(e.engine.state().kind == Kind::Playing);
+        e.host.fire(TimerId::Navigation);
+      }
+      CHECK(e.engine.state().kind == Kind::End);
+      CHECK(!e.engine.resumePoint().has_value());
+    };
+    e.engine.start();
+    toTheEnd();
+    CHECK_EQ(e.host.stops, 0);  // the last picture stays
+    // Back in it: it isn't over, and then it is.
+    e.engine.onPlayingAgain();
+    CHECK(e.engine.state().kind == Kind::Playing);
+    e.engine.onEof();
+    if (wait != 0) e.host.fire(TimerId::Navigation);
+    CHECK(e.engine.state().kind == Kind::End);
+    // The menu is a key away, and Play starts over.
+    e.engine.onRemoteButton(RemoteButton::Return);
+    CHECK(e.engine.state().kind == Kind::Menu);
+    toTheEnd();
+    e.engine.onRemoteButton(RemoteButton::Play);
+    CHECK(e.engine.state().kind == Kind::Menu);
+    toTheEnd();
+    e.engine.onRemoteButton(RemoteButton::Stop);
+    CHECK(e.engine.state().kind == Kind::Stopped);
+  }
+}
+
 TEST(playlist_skips_what_cannot_be_read) {
   PsdBuilder b;
   b.playlist(0, {.items = {2, 3, 4}, .wait = 30, .next = PsdBuilder::slot(1)});
