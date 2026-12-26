@@ -167,6 +167,8 @@ class PbcEngine {
   // Does `then` after `ms`, unless something else happens first. Under Pause,
   // the wait only starts with Play.
   void startWait(int64_t ms, std::function<void()> then);
+  // Goes on from an item that's over: at once, but not under Pause.
+  void goOn(const std::function<void()>& then);
   // Stops the clock of the running wait: held, or put off.
   void suspendWait(Wait::State state);
   void cancelWait();

@@ -195,7 +195,7 @@ void PbcEngine::waitAfterPlaylistItem() {
   // first item, the others would never play.
   const int64_t waitMs = totimeToMs(currentDescriptor_->delayTime).value_or(0);
   if (waitMs == 0) {
-    playNextPlaylistItem();
+    goOn([this]() { playNextPlaylistItem(); });
     return;
   }
   startWait(waitMs, [this]() { playNextPlaylistItem(); });
@@ -212,7 +212,7 @@ void PbcEngine::startSelectionWait(int64_t extraMs) {
   const int64_t offset = *target;
   const int64_t waitMs = *totimeMs + extraMs;
   if (waitMs == 0 && pendingNumber_ < 0) {
-    jumpImmediately(offset);
+    goOn([this, offset]() { jumpImmediately(offset); });
   } else {
     startWait(waitMs, [this, offset]() { timeOut(offset); });
   }
@@ -224,6 +224,14 @@ void PbcEngine::timeOut(int64_t byteOffset) {
   } else {
     // A number is being typed, which may well be a choice: that comes first.
     startWait(kDigitEntryMs, [this, byteOffset]() { timeOut(byteOffset); });
+  }
+}
+
+void PbcEngine::goOn(const std::function<void()>& then) {
+  if (paused_) {
+    startWait(0, then);  // held, like any wait
+  } else {
+    then();
   }
 }
 
@@ -312,11 +320,8 @@ void PbcEngine::onEof(ItemEnd how) {
   if (!loaded_) return;  // a picture left by a node before: not this one's
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
-    if (const std::optional<int> next = neighborTrack(*plainTrack_, true)) {
-      playPlainTrack(*next);
-    } else {
-      end();
-    }
+    const std::optional<int> next = neighborTrack(*plainTrack_, true);
+    goOn([this, next]() { next ? playPlainTrack(*next) : end(); });
     return;
   }
 
@@ -324,7 +329,7 @@ void PbcEngine::onEof(ItemEnd how) {
   const PsdDescriptor& d = *currentDescriptor_;
   if (d.type == PsdType::Playlist) {
     if (how == ItemEnd::Unplayable) {
-      playNextPlaylistItem();  // skipped, like the ones that can't be resolved
+      goOn([this]() { playNextPlaylistItem(); });  // skipped, like the ones that can't be resolved
     } else {
       waitAfterPlaylistItem();
     }

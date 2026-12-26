@@ -489,6 +489,34 @@ TEST(pause_holds_a_wait) {
   CHECK(!e.engine.isWaiting());
 }
 
+TEST(pause_holds_even_without_a_wait) {
+  // The end of an item is reached under Pause by dragging the progress bar
+  // there: what follows doesn't start by itself.
+  PsdBuilder b;
+  b.playlist(0, {.items = {2, 3}, .wait = 0, .next = PsdBuilder::slot(1)});
+  b.selection(1, {.item = 4, .totime = 0, .timeout = PsdBuilder::slot(2)});
+  b.playlist(2, {.items = {5}});
+  Engine pbc(b);
+  Engine plain(PsdBuilder{}, {});  // no menus: track after track, from 2 on
+  for (Engine* e : {&pbc, &plain}) {
+    e->engine.start();
+    for (int track = 2; track < 5; track++) {
+      CHECK_EQ(e->host.lastTrack(), track);
+      e->engine.onRemoteButton(RemoteButton::Pause);
+      e->engine.onEof();
+      CHECK_EQ(e->host.lastTrack(), track);
+      CHECK(!e->host.has(TimerId::Navigation));
+      // Back in it, and to its end again.
+      e->engine.onPlayingAgain();
+      e->engine.onEof();
+      CHECK_EQ(e->host.lastTrack(), track);
+      e->engine.onRemoteButton(RemoteButton::Play);
+      e->host.fire(TimerId::Navigation);
+    }
+    CHECK_EQ(e->host.lastTrack(), 5);
+  }
+}
+
 TEST(going_somewhere_under_pause_ends_it) {
   // A paused video, then Next to a list that starts with a pause of its own,
   // or Return to a menu with nothing to show: their waits must run.
@@ -505,15 +533,17 @@ TEST(going_somewhere_under_pause_ends_it) {
     e.host.fire(TimerId::Navigation);
     CHECK_EQ(e.host.lastTrack(), key == RemoteButton::Next ? 3 : 2);
   }
-  // Getting there because the item ended under Pause is another matter.
+  // Getting there because the item ended is another matter: that takes Play.
   b.playlist(3, {.items = {2}, .next = PsdBuilder::slot(2)});
   Engine paused(b, PsdBuilder::lot(PsdBuilder::slot(3)));
   paused.engine.start();
   paused.engine.onRemoteButton(RemoteButton::Pause);
   paused.engine.onEof();
-  CHECK(paused.engine.state().kind == Kind::Menu);
+  CHECK(paused.engine.state().kind == Kind::Playing);
   CHECK(!paused.engine.isWaiting());
   paused.engine.onRemoteButton(RemoteButton::Play);
+  paused.host.fire(TimerId::Navigation);
+  CHECK(paused.engine.state().kind == Kind::Menu);
   CHECK(paused.engine.isWaiting());
 }
 
