@@ -143,12 +143,17 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   int64_t currentEntryId_ = -1;
   // Items that mpv failed to open or play (see onMpvEndFile()), since one
   // that played or the user doing something.
+  struct DiscCheck {
+    bool there = true;                 // the answer
+    std::atomic<bool> dropped{false};  // it's of no use any more
+  };
   struct Failures {
     int inARow = 0;
-    bool menuOpen = false;            // there was a menu to choose from in the meantime
-    std::shared_ptr<bool> discCheck;  // checkDisc()'s answer, while it's awaited
+    bool menuOpen = false;                 // there was a menu to choose from in the meantime
+    std::shared_ptr<DiscCheck> discCheck;  // checkDisc()'s, until it's over
   };
   Failures failures_;
+  void resetFailures();
   // Gives up if the disc is no longer there. Answers later: a drive may take
   // seconds to say so.
   void checkDisc();

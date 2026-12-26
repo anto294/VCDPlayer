@@ -130,7 +130,8 @@ TEST(stream_gets_past_long_damage_with_few_tries) {
 }
 
 TEST(stream_ends_when_nothing_more_can_be_read) {
-  // Not every drive says there's no disc in it any more.
+  // Not every drive says there's no disc in it any more, and one that does is
+  // asked again for 2 seconds: it may not have noticed it yet.
   for (const bool says : {true, false}) {
     test::FakeDrive drive(patternDisc(kFirst + 3000));
     vcd::DiscStream stream(drive.image(), kFirst, 3000);
@@ -145,8 +146,10 @@ TEST(stream_ends_when_nothing_more_can_be_read) {
     const std::string rest = readAll(stream, buf.size(), &last);
     CHECK_EQ(last, int64_t{-1});
     CHECK(rest.size() < size_t{1000} * kPayload);
-    CHECK(drive.failedReads <= (says ? 1 : 40));
+    CHECK(drive.failedReads <= 40);
+    const int before = drive.reads;
     CHECK_EQ(stream.read(buf.data(), buf.size()), int64_t{-1});  // and stays that way
+    CHECK_EQ(drive.reads, before + 1);
   }
 }
 
