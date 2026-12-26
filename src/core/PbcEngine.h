@@ -139,6 +139,9 @@ class PbcEngine {
   void jumpImmediately(int64_t byteOffset);
   void notify();
   void load(const StreamRef& stream, double startSeconds = 0);
+  // Stops the item of the node before, if it's still playing: for a node
+  // that puts nothing in its place.
+  void stopLeftover();
   bool isKnownStream(int64_t lba, int64_t sectors) const;
 
   VcdInfo info_;
@@ -153,6 +156,7 @@ class PbcEngine {
   std::optional<PsdDescriptor> currentDescriptor_;
   int64_t currentOffset_ = -1;       // PSD byte offset of currentDescriptor_
   std::optional<StreamRef> loaded_;  // stream last handed to the sink
+  bool itemOver_ = false;            // it has come to its end, and at most its last picture is left
   std::optional<int> plainTrack_;
   int selectionPlaysLeft_ = 1;  // kPlayForever, or how many counting the current one
   int playlistIndex_ = -1;      // item of the current playlist being played

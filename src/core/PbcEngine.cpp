@@ -124,7 +124,10 @@ void PbcEngine::goTo(std::optional<int64_t> byteOffset) {
   // then the jump to the timeout list) start.
   selectionPlaysLeft_ = selectionPlays(d);
   notify();
-  if (!playItemRef(d.item.ref)) startSelectionWait();  // nothing to play: wait right away
+  if (!playItemRef(d.item.ref)) {  // nothing to play: wait right away
+    stopLeftover();
+    startSelectionWait();
+  }
 }
 
 void PbcEngine::playNextPlaylistItem() {
@@ -136,6 +139,7 @@ void PbcEngine::playNextPlaylistItem() {
     // "Play nothing" is an item like the others, just its wait. Those that
     // can't be resolved are skipped, like a player would.
     if (item.kind == ItemRef::Kind::None && totimeToMs(d.delayTime).value_or(0) > 0) {
+      stopLeftover();
       waitAfterPlaylistItem();
       return;
     }
@@ -143,6 +147,7 @@ void PbcEngine::playNextPlaylistItem() {
 
   // Whole list played. With a wait of 255 it stays there until the user
   // does something.
+  stopLeftover();
   if (totimeToMs(d.delayTime) && d.nextOfs.kind == PsdOfs::Kind::Offset) jumpImmediately(d.nextOfs.byteOffset);
 }
 
@@ -222,6 +227,7 @@ bool PbcEngine::playItemRef(const ItemRef& itemRef) {
 }
 
 void PbcEngine::onEof(ItemEnd how) {
+  itemOver_ = true;
   if (plainTrack_) {
     // No PBC: simply advance to the next video track.
     if (const std::optional<int> next = neighborTrack(*plainTrack_, true)) {
@@ -358,8 +364,15 @@ void PbcEngine::end() {
 void PbcEngine::load(const StreamRef& stream, double startSeconds) {
   immediateJumps_ = 0;  // something plays: any chain of empty nodes is over
   loaded_ = stream;
+  itemOver_ = false;
   sink_->loadAndPlay(stream.lba, stream.sectorCount, startSeconds);
   sink_->play();
+}
+
+void PbcEngine::stopLeftover() {
+  if (!loaded_ || itemOver_) return;
+  loaded_.reset();
+  sink_->stop();
 }
 
 bool PbcEngine::isKnownStream(int64_t lba, int64_t sectors) const {

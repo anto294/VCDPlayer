@@ -289,6 +289,28 @@ TEST(playlist_item_that_plays_nothing_is_a_pause) {
   CHECK_EQ(e.host.lastTrack(), 2);
 }
 
+TEST(what_plays_stops_for_a_node_with_nothing_to_show) {
+  // Return from a track to a menu whose picture is missing (or that has
+  // none): the track must not go on behind it...
+  PsdBuilder b;
+  b.playlist(0, {.items = {2}, .next = PsdBuilder::slot(1), .ret = PsdBuilder::slot(1)});
+  b.selection(1, {.item = 99, .choices = {PsdBuilder::slot(0)}});
+  Engine e(b);
+  e.engine.start();
+  e.engine.onRemoteButton(RemoteButton::Return);
+  CHECK(e.engine.state().kind == Kind::Menu);
+  CHECK_EQ(e.host.stops, 1);
+  CHECK(!e.engine.resumePoint().has_value());
+
+  // ...but if it's over, its last picture stays: that's what such menus are
+  // meant to be chosen from.
+  Engine over(b);
+  over.engine.start();
+  over.engine.onEof();
+  CHECK(over.engine.state().kind == Kind::Menu);
+  CHECK_EQ(over.host.stops, 0);
+}
+
 namespace {
 
 // Menu with 12 choices numbered from bsn 0: choice k plays track 10 + k.
