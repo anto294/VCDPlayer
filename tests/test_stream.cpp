@@ -217,11 +217,11 @@ TEST(drive_patience) {
     // ...not even when the drive resets over it, after seconds, and then has
     // to get ready.
     vcd::DrivePatience r;
-    for (int t = 0; t < 600; t += 6) {
+    for (int sector = 0; sector < 50; sector++) {  // more than are ever tried in a row
+      const int t = sector * 6;
       CHECK(!r.has(kScratch, at(t)));
       CHECK(r.has(kReady, at(t + 4)));
       CHECK(r.has(kReady, at(t + 4.25)));
-      if (t >= 300) break;  // 50 bad sectors, more than are ever tried in a row
     }
     // ...but it's no sign of getting ready: the 20 seconds go on after it.
     vcd::DrivePatience q;
