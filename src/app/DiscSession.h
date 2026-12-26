@@ -76,6 +76,8 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // Resume support (see PbcEngine::ResumePoint): the point is saved along
   // with mpv's time-pos, and handed back to resume() on a later open.
   std::optional<vcd::PbcEngine::ResumePoint> resumePoint() const;
+  // Where the current item was to start, for one that mpv hasn't opened yet.
+  double itemStart() const { return itemStart_; }
   bool resume(const vcd::PbcEngine::ResumePoint& point, double startSeconds);
 
  signals:
@@ -160,6 +162,7 @@ class DiscSession : public QObject, public vcd::IPlaybackSink, public vcd::ITime
   // onMpvEndFile()).
   int64_t currentEntryId_ = -1;
   std::shared_ptr<const std::atomic<bool>> itemBroken_;  // VcdStreamRegistry::Stream::broken of that item
+  double itemStart_ = 0;
 
   // The current item is over: the disc goes on from there.
   void itemOver(vcd::PbcEngine::ItemEnd how);

@@ -448,7 +448,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   });
   connect(session_, &DiscSession::startRequested, this, &MainWindow::startOver);
   connect(session_, &DiscSession::aboutToStop, this, [this]() {
-    saveResumePoint();
+    saveResumePoint(true);
     if (!session_->isIdle()) cutShort_ = true;
   });
   connect(session_, &DiscSession::itemUnreadable, this, [this]() {
@@ -981,10 +981,20 @@ QVariantList withoutDisc(QVariantList list, const QString& path) {
   return list;
 }
 
+// Whether a stream is one of the disc's videos, or part of one, rather than a
+// picture or clip of its menus.
+bool isVideo(const vcd::LoadedDisc& disc, int64_t streamLba) {
+  return std::any_of(disc.trackStreams.begin(), disc.trackStreams.end(), [streamLba](const auto& track) {
+    const vcd::StreamRef& video = track.second;
+    return streamLba >= video.lba && streamLba < video.lba + video.sectorCount;
+  });
+}
+
 }  // namespace
 
-void MainWindow::saveResumePoint() {
-  if (!session_->disc()) return;
+void MainWindow::saveResumePoint(bool unasked) {
+  const vcd::LoadedDisc* disc = session_->disc();
+  if (!disc) return;
   const std::optional<vcd::PbcEngine::ResumePoint> point = session_->resumePoint();
   const QVariant length = player_->getProperty("duration");
   const QVariant position = player_->getProperty("time-pos");
@@ -992,15 +1002,17 @@ void MainWindow::saveResumePoint() {
   // the video is still being opened, or looked through for where to go on,
   // which takes a drive some time: what was saved still holds.
   const bool notYet = point && (!length.isValid() || !position.isValid());
-  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || notYet || cutShort_) return;
+  if (discState_ == static_cast<int>(vcd::PbcEngine::State::Kind::Loading) || cutShort_ || (notYet && !unasked)) return;
 
-  const QString path = resumeKey();
-  QVariantList list = withoutDisc(loadResumeList(), path);
-  const double time = position.toDouble();
+  const double time = notYet ? session_->itemStart() : position.toDouble();
   const double duration = length.toDouble();
   // Anything else (a menu, stopped, the end, a still, the first or last
-  // moments of a video) means the disc was left on purpose: forget it.
-  if (point && duration >= kResumeMinDuration && time >= kResumeMargin && time <= duration - kResumeMargin) {
+  // moments of a video) means the disc was left on purpose: forget it. If
+  // it wasn't, any moment will do.
+  const bool inTheMiddle = duration >= kResumeMinDuration && time >= kResumeMargin && time <= duration - kResumeMargin;
+  const QString path = resumeKey();
+  QVariantList list = withoutDisc(loadResumeList(), path);
+  if (point && (unasked ? isVideo(*disc, point->streamLba) : inTheMiddle)) {
     list.prepend(QVariantMap{
         {QStringLiteral("path"), path},
         {QStringLiteral("lba"), static_cast<qlonglong>(point->streamLba)},
@@ -1063,10 +1075,7 @@ void MainWindow::startOver() {
   if (!cutShort_ || !offerResume(resumeKey())) session_->start();
 }
 
-void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) {
-  if (btn == vcd::RemoteButton::Stop) cutShort_ = false;
-  session_->sendRemoteButton(btn, number);
-}
+void MainWindow::sendRemoteButton(vcd::RemoteButton btn, int number) { session_->sendRemoteButton(btn, number); }
 
 void MainWindow::togglePlayPause() {
   // mpv pauses by itself at the end of an item, which isn't to say that the

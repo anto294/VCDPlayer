@@ -91,7 +91,8 @@ class MainWindow : public QMainWindow {
   // Resume support: the open disc's playback position is saved (or
   // forgotten, when not in the middle of a video) when it's closed, and
   // offered back the next time it's opened. See saveResumePoint().
-  void saveResumePoint();
+  // unasked: it isn't the user who's leaving it, the disc has to be stopped.
+  void saveResumePoint(bool unasked = false);
   // "Go to chapter": one entry per ENTRIES.VCD entry of the open disc.
   void fillChapterMenu(QMenu* menu);
   bool offerResume(const QString& path);  // path: a resumeKey()

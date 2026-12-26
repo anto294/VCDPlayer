@@ -253,6 +253,7 @@ bool DiscSession::resume(const vcd::PbcEngine::ResumePoint& point, double startS
 void DiscSession::loadAndPlay(int64_t lba, int64_t sectorCount, double startSeconds) {
   if (!disc_) return;
   heldEnd_.reset();
+  itemStart_ = startSeconds;
   const vcd::VcdStreamRegistry::Stream stream = registry_.registerStream(disc_->image, lba, sectorCount);
   itemBroken_ = stream.broken;
   // mpv reads "start" when the file loads, so it must be (re)set for every
