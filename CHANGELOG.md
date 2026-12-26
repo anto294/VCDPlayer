@@ -3,7 +3,11 @@
 Notable changes to VCD Player, release by release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v1.2.0-beta.2] - 2026-12-26
+
+A second beta, to replace the first: on Windows that one couldn't open any
+disc in a drive. Playing from a drive is still being tried on real ones,
+and problems with it are welcome as issues.
 
 ### Changed
 
