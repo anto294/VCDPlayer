@@ -203,8 +203,15 @@ if(UNIX AND NOT APPLE)
     # dpkg-shlibdeps; the Qt platform plugins are loaded at runtime, so
     # shlibdeps can't see them and they're added by hand.
     set(CPACK_PACKAGE_NAME vcdplayer)
-    # "1.2.0~beta.2": to dpkg, what comes after a ~ is before 1.2.0.
-    string(REPLACE "-" "~" CPACK_DEBIAN_PACKAGE_VERSION "${VCDPLAYER_FULL_VERSION}")
+    # 1.2.0-0beta.3, then 1.2.0-1: each one is an upgrade to dpkg, also over
+    # the first two betas of 1.2.0, which called themselves plain 1.2.0. (So
+    # not the usual 1.2.0~beta.3, which comes before that.)
+    set(CPACK_DEBIAN_PACKAGE_VERSION ${PROJECT_VERSION})
+    if(VCDPLAYER_PRERELEASE)
+        set(CPACK_DEBIAN_PACKAGE_RELEASE 0${VCDPLAYER_PRERELEASE})
+    else()
+        set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
+    endif()
     set(CPACK_PACKAGE_VENDOR anto294)
     set(CPACK_PACKAGE_CONTACT "anto294 <anto294@users.noreply.github.com>")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Video CD player with full PBC menu support")
