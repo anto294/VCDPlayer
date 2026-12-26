@@ -36,8 +36,11 @@ Notable changes to VCD Player, release by release. Format loosely follows
   one) read all of it into memory, and could crash.
 - When nothing on the disc can be read, playback stops and says so instead
   of staying on "Playing" over a black picture.
+- A menu whose picture can't be read stays open to choose from.
 - A video went on playing behind a menu that has no picture.
-- Pressing a key just as an item ended could skip the one it chose.
+- Pressing a key just as an item ended could skip the one it chose. In a
+  menu of ten choices or more, a digit typed just before it timed out was
+  lost.
 - A maximized window came back smaller from full screen, and quitting in
   full screen made the next launch start in it with the menus showing.
 - "Screenshot saved" also showed when there was nothing to save, and left
