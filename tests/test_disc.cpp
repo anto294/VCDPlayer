@@ -172,6 +172,41 @@ TEST(cue_in_a_windows_code_page) {
   CHECK_EQ(vcd::parseCue(dir.file("u.cue")).files.at(0), dir.file("Citt\xC3\xA0 \xE2\x80\x93 1.bin"));
 }
 
+TEST(cue_whose_image_was_renamed) {
+  // Or named in a code page there's no knowing: GBK here.
+  const auto sheet = [](const std::string& file) {
+    return "FILE \"" + file + "\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n";
+  };
+  test::TempDir dir;
+  test::Image(20).save(dir.file("\xE5\xBD\xB1\xE7\xA2\x9F.bin"));
+  test::writeText(dir.file("disc.cue"), sheet("\xD3\xB0\xB5\xFA.bin"));
+  const auto finds = [&](const std::string& name) {
+    return std::filesystem::equivalent(vcd::pathFromUtf8(vcd::parseCue(dir.file("disc.cue")).files.front()),
+                                       vcd::pathFromUtf8(dir.file(name)));
+  };
+  CHECK(finds("\xE5\xBD\xB1\xE7\xA2\x9F.bin"));
+  // Two of them: neither, unless one is called like the sheet.
+  test::Image(20).save(dir.file("other.bin"));
+  CHECK_DISC_ERROR(vcd::imageLayout(vcd::parseCue(dir.file("disc.cue"))), DiscError::Code::BinUnreadable);
+  test::Image(20).save(dir.file("Disc.BIN"));
+  CHECK(finds("Disc.BIN"));
+  // Only a sheet for one image can do without its name.
+  test::writeText(dir.file("disc.cue"),
+                  sheet("a.bin") + "FILE \"b.bin\" BINARY\n TRACK 02 MODE2/2352\n INDEX 01 00:00:00\n");
+  CHECK_DISC_ERROR(vcd::imageLayout(vcd::parseCue(dir.file("disc.cue"))), DiscError::Code::BinUnreadable);
+}
+
+TEST(cue_with_its_image_in_a_folder) {
+  test::TempDir dir;
+  std::filesystem::create_directory(vcd::pathFromUtf8(dir.file("images")));
+  test::Image(20).save(dir.file("images/Disc.bin"));
+  for (const char* name : {"images/Disc.bin", "images\\Disc.bin", "images\\DISC.BIN"}) {
+    test::writeText(dir.file("disc.cue"),
+                    std::string("FILE \"") + name + "\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n");
+    CHECK_EQ(vcd::imageLayout(vcd::parseCue(dir.file("disc.cue"))).regions.size(), size_t{1});
+  }
+}
+
 #ifdef __linux__
 TEST(cue_and_image_named_in_the_same_code_page) {
   // Unpacked without converting names: the file's name is the sheet's very

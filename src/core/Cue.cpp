@@ -86,13 +86,14 @@ std::string windows1252ToUtf8(const std::string& s) {
   return out;
 }
 
-// The file called `fileName` in `dir`, or else one called the same but for
-// upper and lower case.
-std::optional<std::string> findFile(const fs::path& dir, const std::string& fileName) {
-  const fs::path direct = dir / pathFromUtf8(fileName);
+// The file called `name` (which may have folders in it) in `cueDir`, or else
+// one called the same but for upper and lower case.
+std::optional<std::string> findFile(const fs::path& cueDir, const std::string& name) {
+  const fs::path direct = cueDir / pathFromUtf8(name);
   std::error_code ec;
   if (fs::exists(direct, ec)) return pathToUtf8(direct);
-  const std::string wanted = lowerAscii(fileName);
+  const fs::path dir = direct.parent_path();
+  const std::string wanted = lowerAscii(pathToUtf8(direct.filename()));
   for (const auto& entry : fs::directory_iterator(dir.empty() ? fs::path(".") : dir, ec)) {
     if (entry.is_regular_file(ec) && lowerAscii(pathToUtf8(entry.path().filename())) == wanted) {
       return pathToUtf8(entry.path());
@@ -103,21 +104,42 @@ std::optional<std::string> findFile(const fs::path& dir, const std::string& file
 
 // Where a FILE directive's image is. The name is looked for as written
 // first. If there's no such file, it's typically a sheet made on Windows:
-// "DISC.BIN" also opens disc.bin there; it may carry the ripping machine's
-// absolute path ("C:\rips\disc.bin"), of which the bare file name counts,
-// next to the .cue itself; and an accented name may be in the system's code
-// page, Windows-1252 in Western Europe, rather than UTF-8. (Not converted
-// up front: on Unix a file's name can be those same bytes.)
+// "DISC.BIN" also opens disc.bin there; it may be in a folder ("bin\disc.bin"),
+// or carry the ripping machine's absolute path ("C:\rips\disc.bin"), of which
+// the bare file name counts, next to the .cue itself; and an accented name
+// may be in the system's code page, Windows-1252 in Western Europe, rather
+// than UTF-8. (Not converted up front: on Unix a file's name can be those
+// same bytes.)
 std::string resolveBinPath(const fs::path& cueDir, const std::string& fileName) {
   std::vector<std::string> names = {fileName};
   if (!isUtf8(fileName)) names.push_back(windows1252ToUtf8(fileName));
   for (const std::string& name : names) {
     if (const std::optional<std::string> found = findFile(cueDir, name)) return *found;
+    std::string slashes = name;
+    std::replace(slashes.begin(), slashes.end(), '\\', '/');
+    if (const std::optional<std::string> found = findFile(cueDir, slashes)) return *found;
     const auto sep = name.find_last_of("/\\");
     if (sep == std::string::npos) continue;
     if (const std::optional<std::string> found = findFile(cueDir, name.substr(sep + 1))) return *found;
   }
   return pathToUtf8(cueDir / pathFromUtf8(names.back()));  // not found: let the open fail with the name as written
+}
+
+// The image of a sheet for just one that isn't there by that name: renamed,
+// or named in another code page (a Chinese or Russian one, say). The .bin
+// called like the .cue, or else the only one next to it.
+std::optional<std::string> findOnlyImage(const fs::path& cuePath) {
+  const fs::path dir = cuePath.parent_path();
+  const std::string stem = lowerAscii(pathToUtf8(cuePath.stem()));
+  std::error_code ec;
+  std::vector<fs::path> images;
+  for (const auto& entry : fs::directory_iterator(dir.empty() ? fs::path(".") : dir, ec)) {
+    if (!entry.is_regular_file(ec) || lowerAscii(pathToUtf8(entry.path().extension())) != ".bin") continue;
+    if (lowerAscii(pathToUtf8(entry.path().stem())) == stem) return pathToUtf8(entry.path());
+    images.push_back(entry.path());
+  }
+  if (images.size() != 1) return std::nullopt;
+  return pathToUtf8(images.front());
 }
 
 std::string trim(const std::string& s) {
@@ -203,6 +225,10 @@ Disc parseCue(const std::string& cuePath) {
 
   if (disc.files.empty()) throw DiscError(DiscError::Code::CueInvalid, "The .cue file has no FILE directive.");
   if (disc.tracks.empty()) throw DiscError(DiscError::Code::CueInvalid, "The .cue file has no tracks.");
+  std::error_code ec;
+  if (disc.files.size() == 1 && !fs::exists(pathFromUtf8(disc.files.front()), ec)) {
+    if (const std::optional<std::string> image = findOnlyImage(pathFromUtf8(cuePath))) disc.files.front() = *image;
+  }
 
   for (const auto& t : disc.tracks) {
     if (t.indices.find(1) == t.indices.end()) {
