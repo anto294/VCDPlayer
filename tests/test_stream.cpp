@@ -353,4 +353,14 @@ TEST(mpeg_times_are_not_worth_waiting_for_a_scratched_disc) {
   for (int s = 0; s < 400; s += 20) drive.unreadable.insert(s);
   for (int s = 0; s < 400; s += 20) CHECK(!times.near(stream, s).has_value());
   CHECK_EQ(drive.failedReads, 3);
+
+  // An image that lacks the end of its disc says so at once, however often.
+  test::TempDir dir;
+  drive.disc.save(dir.file("d.bin"), 0, 100);
+  vcd::DiscImage cut;
+  cut.files = {dir.file("d.bin")};
+  cut.regions.push_back(vcd::ImageRegion{0, 0, 0, 400});
+  vcd::CdxaReader file = vcd::CdxaReader::open(cut);
+  vcd::ScrFinder inFile(file);
+  for (int s = 380; s >= 0; s -= 20) CHECK_EQ(inFile.near(stream, s).has_value(), s < 100);
 }

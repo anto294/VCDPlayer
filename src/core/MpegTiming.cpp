@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Cdxa.h"
+#include "DiscError.h"
 #include "PbcEngine.h"
 
 namespace vcd {
@@ -48,8 +49,11 @@ std::optional<std::vector<uint8_t>> ScrFinder::tryRead(int64_t from, int64_t to)
   if (readErrors_ >= kMaxReadErrors) return std::nullopt;
   try {
     return reader_.readForm2Range(from, to - from + 1);
+  } catch (const DiscError& e) {
+    // An image that ends before its disc does takes no time to say so.
+    if (e.code() == DiscError::Code::DriveUnreadable) readErrors_++;
+    return std::nullopt;
   } catch (const std::exception&) {
-    readErrors_++;
     return std::nullopt;
   }
 }
