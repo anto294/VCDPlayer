@@ -404,6 +404,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     if (lastDuration_ > 0) {
       const double secs = (seekBar_->value() / double(kSeekBarMax)) * lastDuration_;
       player_->command({"seek", QString::number(secs, 'f', 3), "absolute"});
+    } else {
+      seekBar_->setValue(0);  // there's nothing to go to: it was clicked while stopped
     }
     seekDragging_ = false;
   });
@@ -487,6 +489,14 @@ void MainWindow::applyMenuBarColors() {
                      "QMenuBar::item:selected, QMenuBar::item:pressed { background: %3; color: %4; }")
           .arg(p.color(QPalette::Window).name(), p.color(QPalette::WindowText).name(),
                p.color(QPalette::Highlight).name(), p.color(QPalette::HighlightedText).name()));
+}
+
+bool MainWindow::event(QEvent* event) {
+  // A dialog comes up by itself, about a disc in a drive that has just been
+  // read, while the progress bar is being dragged: the window won't hear of
+  // the mouse button's release, so that's it.
+  if (event->type() == QEvent::WindowBlocked) seekBar_->setSliderDown(false);
+  return QMainWindow::event(event);
 }
 
 void MainWindow::changeEvent(QEvent* event) {
