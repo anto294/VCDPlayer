@@ -431,6 +431,34 @@ TEST(playlist_that_nothing_follows_is_the_end) {
   }
 }
 
+TEST(any_list_that_nothing_follows_is_the_end) {
+  // A play list that would wait for ever, an item with nothing to choose, and
+  // a picture that would stay for ever.
+  for (const int kind : {0, 1, 2, 3}) {
+    PsdBuilder b;
+    if (kind == 0) b.playlist(0, {.items = {2}, .wait = 255});
+    if (kind != 0) b.selection(0, {.item = 2, .totime = kind == 1 ? 0 : 255, .loop = kind == 3 ? 0 : 1});
+    Engine e(b);
+    e.host.still = kind == 3;
+    e.engine.start();
+    CHECK(e.engine.state().kind == Kind::Playing);
+    e.engine.onEof(kind == 3 ? ItemEnd::Still : ItemEnd::Played);
+    CHECK(e.engine.state().kind == Kind::End);
+    e.engine.onRemoteButton(RemoteButton::Play);
+    CHECK((e.host.loadedTracks == std::vector<int>{2, 2}));
+  }
+  // Not a menu, nor a page that waits for Next.
+  PsdBuilder b;
+  b.selection(0, {.item = 2, .choices = {PsdBuilder::slot(1)}, .totime = 0});
+  b.selection(1, {.item = 3, .totime = 255, .next = PsdBuilder::slot(0)});
+  for (const int slot : {0, 1}) {
+    Engine e(b, PsdBuilder::lot(PsdBuilder::slot(slot)));
+    e.engine.start();
+    e.engine.onEof();
+    CHECK(e.engine.state().kind != Kind::End);
+  }
+}
+
 TEST(playlist_skips_what_cannot_be_read) {
   PsdBuilder b;
   b.playlist(0, {.items = {2, 3, 4}, .wait = 30, .next = PsdBuilder::slot(1)});

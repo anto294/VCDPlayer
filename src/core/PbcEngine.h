@@ -176,6 +176,8 @@ class PbcEngine {
   // The closest video track after (or before) `trackNumber`, if any.
   std::optional<int> neighborTrack(int trackNumber, bool next) const;
   void end();
+  // The current list is over, and doesn't say where to go from there.
+  void nothingFollows();
   // Selects the menu choice numbered pendingNumber_, if it exists.
   void commitTypedNumber();
   // Follows a zero-wait jump taken without playing anything, ending the
@@ -209,7 +211,7 @@ class PbcEngine {
   int playlistIndex_ = -1;      // item of the current playlist being played
   int pendingNumber_ = -1;      // menu number typed so far (-1 = none)
   bool ended_ = false;
-  bool listOver_ = false;  // at the end of a play list that nothing follows
+  bool listOver_ = false;  // at the end of a list that nothing follows
   bool stopped_ = false;
   bool paused_ = false;     // by the user, until Play or the next item
   int immediateJumps_ = 0;  // zero-wait jumps since something last played

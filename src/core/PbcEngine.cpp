@@ -179,13 +179,16 @@ void PbcEngine::playNextPlaylistItem() {
   // Whole list played. With a wait of 255 it stays there until the user
   // does something.
   if (!itemOver_) leaveOnlyPicture();
-  if (!totimeToMs(d.delayTime)) return;
-  if (d.nextOfs.kind == PsdOfs::Kind::Offset) {
+  if (d.nextOfs.kind != PsdOfs::Kind::Offset) {
+    nothingFollows();
+  } else if (totimeToMs(d.delayTime)) {
     jumpImmediately(d.nextOfs.byteOffset);
-    return;
   }
-  // Nothing follows: as far as the disc goes, that's its end, and Play starts
-  // it over. But the last picture stays, and Return still leads to the menu.
+}
+
+void PbcEngine::nothingFollows() {
+  // As far as the disc goes, that's its end, and Play starts it over. But the
+  // last picture stays, and Return still leads to the menu.
   listOver_ = true;
   notify();
 }
@@ -205,11 +208,13 @@ void PbcEngine::waitAfterPlaylistItem() {
 void PbcEngine::startSelectionWait(int64_t extraMs) {
   if (!currentDescriptor_ || currentDescriptor_->type != PsdType::Selection) return;
   const PsdDescriptor& d = *currentDescriptor_;
+  const std::optional<int64_t> target = timeoutTarget(d);
+  if (!target) {
+    if (!hasChoices(d)) nothingFollows();
+    return;
+  }
   const std::optional<int64_t> totimeMs = totimeToMs(d.totime);
   if (!totimeMs) return;  // totime 255: wait for a choice indefinitely
-
-  const std::optional<int64_t> target = timeoutTarget(d);
-  if (!target) return;
   const int64_t offset = *target;
   const int64_t waitMs = *totimeMs + extraMs;
   if (waitMs == 0 && pendingNumber_ < 0) {
@@ -350,10 +355,13 @@ void PbcEngine::selectionItemOver(ItemEnd how) {
   }
   // Nothing to replay: that was the last time, or it's a still picture,
   // which is there already and would only flicker, or it can't be read, and
-  // won't be the next time either. For ever, the menu just stays, open for a
+  // won't be the next time either. For ever, a menu just stays, open for a
   // choice.
   const int left = std::exchange(selectionPlaysLeft_, 0);
-  if (left == kPlayForever) return;
+  if (left == kPlayForever) {
+    if (!canChoose()) startSelectionWait();
+    return;
+  }
   // The still's other plays take their time all the same. So does what can't
   // be read, as if it were one, when there's something to choose meanwhile:
   // the time to choose may be all in the item, with no wait after it.
