@@ -1438,8 +1438,10 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
   // KeypadModifier): masking it out of the comparison is what makes the
   // keypad work as a second set of remote-control keys, not just the keys
   // above the letters.
-  const bool noModifier = (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
-  if (noModifier && event->key() >= Qt::Key_0 && event->key() <= Qt::Key_9) {
+  const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
+  const bool noModifier = modifiers == Qt::NoModifier;
+  // With Shift as well: that's how a French keyboard types digits.
+  if ((noModifier || modifiers == Qt::ShiftModifier) && event->key() >= Qt::Key_0 && event->key() <= Qt::Key_9) {
     sendRemoteButton(vcd::RemoteButton::Number, event->key() - Qt::Key_0);
     return;
   }
