@@ -3,6 +3,50 @@
 Notable changes to VCD Player, release by release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+
+- Menus and play lists follow the disc more closely:
+  - a menu's clip whose loop count is 0 repeats until you choose, instead
+    of freezing on its last frame after the first time;
+  - a play list waits after each of its items, as slide shows need, and
+    Pause holds that wait.
+- Without menus, playback goes on past tracks the `.cue` leaves out, and
+  starts from the first one there is.
+- Full screen is edge to edge on black, without the window's margins.
+
+### Fixed
+
+- **Discs in a drive couldn't be opened at all on Windows** (nor on
+  macOS) in v1.2.0-beta: every one was taken for a DVD, and would have
+  been misread otherwise.
+- Discs in a drive, everywhere:
+  - opening one took far longer than needed, minutes with many tracks;
+  - a wide scratch could hold playback up for minutes, with Stop and
+    quitting waiting for it too, or end the track. It's now passed over in
+    growing steps, and mpv reads 15 seconds ahead to cover for it;
+  - a scratch over the disc's chapters or menus had the whole disc
+    refused: it now opens without them;
+  - the drive menu froze the window while a drive was busy.
+- Small still pictures (a plain screen, a line of text) weren't shown, and
+  the menu they belong to was black.
+- `.cue` files saved in Windows' code page, with an accented `.bin` name,
+  failed to open. Opening something that isn't a `.cue` (the `.bin`, for
+  one) read all of it into memory, and could crash.
+- When nothing on the disc can be read, playback stops and says so instead
+  of staying on "Playing" over a black picture.
+- A video went on playing behind a menu that has no picture.
+- Pressing a key just as an item ended could skip the one it chose.
+- A maximized window came back smaller from full screen, and quitting in
+  full screen made the next launch start in it with the menus showing.
+- "Screenshot saved" also showed when there was nothing to save, and left
+  an empty strip at the bottom of the window. The screenshots folder is
+  only created with the first one.
+- The panel's status line stayed in the old language after switching.
+- Disc information showed Video CD 1.1 as 1.0. Names padded with zeros
+  showed stray characters.
+
 ## [v1.2.0-beta] - 2026-12-20
 
 A beta: playing discs from a drive is new and still being tried on real
