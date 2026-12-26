@@ -220,10 +220,7 @@ bool psdWorksWithoutEntries(const std::vector<uint8_t>& lot, const std::vector<u
   auto visit = [&](int64_t offset) {
     if (seen.insert(offset).second) pending.push_back(offset);
   };
-  const int listIds = static_cast<int>(lot.size() / 2);
-  for (int id = 1; id < listIds; id++) {
-    if (const std::optional<int64_t> offset = lotPsdByteOffset(lot, id, offsetMultiplier)) visit(*offset);
-  }
+  if (const std::optional<int64_t> start = lotPsdByteOffset(lot, 1, offsetMultiplier)) visit(*start);
   while (!pending.empty()) {
     const int64_t offset = pending.back();
     pending.pop_back();

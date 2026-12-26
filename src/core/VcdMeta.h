@@ -137,9 +137,9 @@ PsdDescriptor readPsdDescriptor(const std::vector<uint8_t>& buf, int64_t byteOff
 // Whether list 1, which is where a disc starts, is a play list or a menu.
 bool psdHasStart(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier);
 
-// Whether the play lists and menus of the disc, from LOT.VCD on, can do
-// without ENTRIES.VCD: they play nothing by an entry point, or else every one
-// of `tracks`, which are its videos, by its number as well.
+// Whether the play lists and menus that list 1 leads to can do without
+// ENTRIES.VCD: they play nothing by an entry point, or else every one of
+// `tracks`, which are the disc's videos, by its number as well.
 bool psdWorksWithoutEntries(const std::vector<uint8_t>& lot, const std::vector<uint8_t>& psd, int offsetMultiplier,
                             std::set<int> tracks);
 

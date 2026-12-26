@@ -445,10 +445,16 @@ TEST(disc_opens_without_its_chapters_and_menus) {
   list(32, 100, 0);  // an entry point
   disc = vcd::loadDisc(tracks, drive.image());
   CHECK(!disc.lot.empty() && !disc.psd.empty());
-  // But they're of no use if that's the only way to a video.
+  // But they're of no use if that's the only way to a video, even if there's
+  // a list with it that nothing leads to.
   list(0, 1000, 16);
   disc = vcd::loadDisc(tracks, drive.image());
   CHECK(disc.lot.empty() && disc.psd.empty());
+  test::putBe16(lot + 4, 6);  // list 2
+  list(48, 2, 0);
+  disc = vcd::loadDisc(tracks, drive.image());
+  CHECK(disc.lot.empty() && disc.psd.empty());
+  test::putBe16(lot + 4, 0xffff);
   // The same if the file can be read, but there's nothing in it.
   drive.unreadable.clear();
   disc = vcd::loadDisc(tracks, drive.image());
