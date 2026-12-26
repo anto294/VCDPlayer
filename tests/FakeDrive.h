@@ -24,6 +24,7 @@ struct FakeDrive {
   Image disc;
   std::set<int64_t> unreadable;
   bool ejected = false;
+  bool wrongKind = false;        // there's a disc in it that it can do nothing with
   int notReady = 0;              // how many reads it refuses, getting ready, before the next one is served
   std::function<void()> onRead;  // called for every read, before it's served
 
@@ -55,6 +56,7 @@ struct FakeDrive {
       const auto bad = drive_->unreadable.lower_bound(lba);
       const bool scratched = bad != drive_->unreadable.end() && *bad < lba + count;
       if (drive_->ejected) fail(vcd::DiscError::Code::NoDisc);
+      if (drive_->wrongKind) fail(vcd::DiscError::Code::WrongKindOfDisc);
       if (drive_->notReady > 0) {
         drive_->notReady--;
         fail(vcd::DiscError::Code::DriveNotReady);

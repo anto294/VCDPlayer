@@ -69,6 +69,7 @@ QString DiscSession::describe(vcd::DiscError::Code code) {
     case Code::DriveNotReady:
       return tr("There's no disc in the drive, or it isn't ready yet.");
     case Code::DriveUnreadable:
+    case Code::WrongKindOfDisc:
       return tr("The drive can't be opened, or can't read the disc in it.");
   }
   return {};

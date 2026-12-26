@@ -107,7 +107,7 @@ DiscError::Code errorCode(const Sense& sense) {
     case 0x3a:  // "medium not present"
       return DiscError::Code::NoDisc;
     case 0x30:  // "incompatible medium installed": it never will be
-      return DiscError::Code::DriveUnreadable;
+      return DiscError::Code::WrongKindOfDisc;
     default:
       // One of the several ways there are to say that it isn't ready: becoming
       // so (04/01) for most, but also for no given reason (04/00), or because

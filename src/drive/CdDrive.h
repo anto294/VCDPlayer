@@ -26,11 +26,11 @@ std::vector<DriveInfo> listDrives();
 // loadDisc() does for an image. The returned disc reads its sectors from
 // the drive (DiscImage::openDevice). Also takes a .cue, through libcdio's
 // own BIN/CUE driver (that's how the tests reach this code).
-// Throws DiscError: NoDisc, DriveNotReady, DriveUnreadable or NotVideoCd (an
-// audio CD, a DVD, ...), besides what loadDisc() throws. Takes seconds on a
-// real drive (spin-up, seeks): don't call it on the UI thread either. Setting
-// *cancelled from another thread makes it throw as soon as the command in
-// progress returns.
+// Throws DiscError: NoDisc, DriveNotReady, DriveUnreadable, WrongKindOfDisc
+// or NotVideoCd (an audio CD, a DVD, ...), besides what loadDisc() throws.
+// Takes seconds on a real drive (spin-up, seeks): don't call it on the UI
+// thread either. Setting *cancelled from another thread makes it throw as
+// soon as the command in progress returns.
 LoadedDisc loadDiscFromDrive(const std::string& device,
                              const std::shared_ptr<const std::atomic<bool>>& cancelled = nullptr);
 

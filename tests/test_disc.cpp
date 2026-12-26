@@ -504,6 +504,9 @@ TEST(looks_for_the_disc) {
   CHECK(vcd::lookForDisc(disc) == DiscPresence::Another);
   std::memset(drive.disc.form1Payload(16), 0, 2048);  // an audio CD
   CHECK(vcd::lookForDisc(disc) == DiscPresence::Another);
+  drive.wrongKind = true;  // a Blu-ray in a DVD drive
+  CHECK(vcd::lookForDisc(disc) == DiscPresence::Another);
+  drive.wrongKind = false;
   drive.ejected = true;
   CHECK(vcd::lookForDisc(disc) == DiscPresence::Gone);
 

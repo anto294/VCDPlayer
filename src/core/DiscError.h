@@ -22,6 +22,7 @@ class DiscError : public std::runtime_error {
     NoDisc,             // a drive with no disc in it
     DriveNotReady,      // a drive that's getting ready: seconds, normally
     DriveUnreadable,    // a drive that can't be opened, or a disc it can't read
+    WrongKindOfDisc,    // one that the drive can do nothing with, by its own account
   };
 
   DiscError(Code code, const std::string& detail) : std::runtime_error(detail), code_(code), detail_(detail) {}
