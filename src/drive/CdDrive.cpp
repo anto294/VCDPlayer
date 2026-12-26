@@ -154,9 +154,11 @@ class CdioSectorSource final : public SectorSource {
   [[noreturn]] void failRead(int64_t lba) const {
     const Sense sense = lastSense();
     DiscError::Code code = DiscError::Code::DriveUnreadable;
-    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY && sense.asc == 0x3a) code = DiscError::Code::NoDisc;
-    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY && sense.asc == 0x04 && sense.ascq == 0x01) {
-      code = DiscError::Code::DriveNotReady;
+    if (sense.key == CDIO_MMC_SENSE_KEY_NOT_READY) {
+      // "Medium not present", or else one of the several ways there are to
+      // say that it isn't ready: becoming so (04/01) for most, but also for
+      // no given reason (04/00), or because it has yet to be started.
+      code = sense.asc == 0x3a ? DiscError::Code::NoDisc : DiscError::Code::DriveNotReady;
     }
     char reason[32] = "";
     if (sense.key != 0) {
