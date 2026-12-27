@@ -8,6 +8,8 @@ Notable changes to VCD Player, release by release. Format loosely follows
 ### Fixed
 
 - Escape and the X in the title bar didn't close About.
+- Linux with X11: a remote key that is held down still counted twice at
+  times.
 
 ## [v1.2.0-beta.3] - 2026-12-27
 

@@ -1,5 +1,7 @@
+#include <QAction>
 #include <QApplication>
 #include <QIcon>
+#include <QKeyEvent>
 #include <QSize>
 #include <clocale>
 #include <cstdio>
@@ -30,6 +32,58 @@ QIcon AppIcon() {
   return icon;
 }
 
+// X11 has a key that's held down released and pressed again each time it
+// repeats. Qt looks whether a press comes right after the release, but often
+// too early to see it, and takes the repeat for a new press: a number held a
+// little long chose again in the next menu. The two carry the very same time,
+// in milliseconds, which no finger can do: this has them taken for what they
+// are.
+class MissedRepeats : public QObject {
+ public:
+  using QObject::QObject;
+
+  bool eventFilter(QObject* receiver, QEvent* event) override {
+    switch (event->type()) {
+      case QEvent::KeyRelease: {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        releasedKey_ = key->nativeScanCode();
+        releasedAt_ = key->timestamp();
+        break;
+      }
+      case QEvent::ShortcutOverride:  // comes before a press, to look for its shortcut
+        missed_ = isMissed(*static_cast<QKeyEvent*>(event));
+        break;
+      case QEvent::Shortcut: {
+        const auto* action = qobject_cast<QAction*>(receiver);
+        return missed_ && action && !action->autoRepeat();
+      }
+      case QEvent::KeyPress: {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (!isMissed(*key)) break;
+        QKeyEvent repeat(QEvent::KeyPress, key->key(), key->modifiers(), key->nativeScanCode(), key->nativeVirtualKey(),
+                         key->nativeModifiers(), key->text(), true, static_cast<quint16>(key->count()));
+        repeat.setTimestamp(key->timestamp());
+        QCoreApplication::sendEvent(receiver, &repeat);
+        event->setAccepted(repeat.isAccepted());
+        return true;
+      }
+      default:
+        break;
+    }
+    return QObject::eventFilter(receiver, event);
+  }
+
+ private:
+  bool isMissed(const QKeyEvent& key) const {
+    return !key.isAutoRepeat() && releasedAt_ != 0 && key.timestamp() == releasedAt_ &&
+           key.nativeScanCode() == releasedKey_;
+  }
+
+  quint32 releasedKey_ = 0;
+  quint64 releasedAt_ = 0;
+  bool missed_ = false;
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -52,6 +106,9 @@ int main(int argc, char** argv) {
   // The name of the .desktop file (packaging/linux/), which is how a Linux
   // desktop knows the window for the program it has an icon and an entry for.
   app.setDesktopFileName("io.github.anto294.VCDPlayer");
+
+  MissedRepeats missedRepeats;
+  if (QGuiApplication::platformName() == QLatin1String("xcb")) app.installEventFilter(&missedRepeats);
 
   MainWindow window;
   window.show();
