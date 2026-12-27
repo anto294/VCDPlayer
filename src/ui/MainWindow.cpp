@@ -1165,6 +1165,9 @@ void MainWindow::showAboutDialog() {
                   .arg(QString::fromLatin1(QT_VERSION_STR)));
   QPushButton* reportButton = box.addButton(tr("Report an issue"), QMessageBox::ActionRole);
   box.addButton(QMessageBox::Ok);
+  // With two buttons Qt can't tell which one Escape and the title bar's X
+  // stand for, and does nothing on either.
+  box.setEscapeButton(QMessageBox::Ok);
   box.exec();
   if (box.clickedButton() == reportButton) {
     QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/anto294/VCDPlayer/issues")));

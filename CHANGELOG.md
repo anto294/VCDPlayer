@@ -3,6 +3,12 @@
 Notable changes to VCD Player, release by release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- Escape and the X in the title bar didn't close About.
+
 ## [v1.2.0-beta.3] - 2026-12-27
 
 A third beta, with everything that a thorough review of the program
