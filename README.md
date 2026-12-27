@@ -14,23 +14,26 @@ as a sanity check (Qt6 + mpv via Homebrew), but isn't packaged into a
 release artifact and isn't otherwise tested by hand.
 
 It reads a disc directly from its `.cue`/`.bin` image, or from a CD/DVD
-drive (through [libcdio](https://www.gnu.org/software/libcdio/)): parses the ISO9660
-filesystem and PBC (PlayBack Control) metadata, resolves every video track
-(`MPEGAV/AVSEQnn.DAT`) and segment item (`SEGMENT/ITEMnnnn.DAT`), and plays
-them back through mpv. PBC menus are supported (numeric keypad selection),
-alongside a plain sequential-playback fallback for discs without PBC.
+drive (through [libcdio](https://www.gnu.org/software/libcdio/)): parses the
+ISO9660 filesystem and PBC (PlayBack Control) metadata, resolves every video
+track (`MPEGAV/AVSEQnn.DAT`, or `MUSICnn.DAT` on Video CD 1.0) and segment
+item (`SEGMENT/ITEMnnnn.DAT`), and plays them back through mpv. PBC menus are
+supported (numeric keypad selection), alongside a plain sequential-playback
+fallback for discs without PBC.
 
 ## Features
 
 - Native `.cue`/`.bin` VCD image loading (no mounting/extraction required)
-- Real discs straight from a CD/DVD drive (**File > Open from drive**),
-  playing on past scratched sectors as a hardware player does; for the next
-  one, put it in and press Play
+- Real discs [straight from a CD/DVD drive](#playing-from-a-cddvd-drive),
+  playing on past scratched sectors as a hardware player does
 - Full PBC (PlayBack Control) menu navigation, or plain track-by-track
   playback for discs without it
 - **Go to chapter** list (from the disc's `ENTRIES.VCD`, with real start
   times read from the MPEG stream) and **Disc information**
-- Resume where you left off, and a **Recent discs** menu
+- Plays what can be read of a damaged disc or image, track by track if its
+  menus can't be
+- Resume where you left off, also if the disc went missing halfway, and a
+  **Recent discs** menu
 - Karaoke channel selection: stereo, left only or right only
 - Keeps the screen on while a video plays; media keys, plus MPRIS on Linux
   (the desktop's media widget, lock screen, KDE Connect, `playerctl`)
@@ -47,6 +50,24 @@ alongside a plain sequential-playback fallback for discs without PBC.
 - `.cue` file association (Linux packages and the Windows installer), plus
   drag & drop, "Open with", or command line (`VCDPlayer path/to/disc.cue`)
 - Italian and English UI (Qt Linguist `.ts`/`.qm`)
+
+## Playing from a CD/DVD drive
+
+Put a Video CD in the drive, choose the drive under **File > Open from
+drive**, and give it a few seconds to spin up. From there on it's as with an
+image: menus, chapters, resume and disc information all work.
+
+- For the next disc, put it in and press Play.
+- Scratched sectors are passed over: the picture breaks up or jumps ahead
+  for a moment, and goes on.
+- If the disc is taken out halfway, playback stops. Put it back in, and Play
+  offers to go on from there.
+- On Linux, whoever is logged in at the desktop can use the drive. Anybody
+  else (over SSH, say) has to be in the `cdrom` group, or `optical` on Arch.
+
+This is new in version 1.2.0, and has mostly been tried on virtual drives so
+far: if yours gives trouble, please
+[open an issue](https://github.com/anto294/VCDPlayer/issues).
 
 ## Building
 
