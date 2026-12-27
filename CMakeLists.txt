@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(VCDPlayer VERSION 1.2.0 LANGUAGES CXX)
-# What comes after the number until it's final ("beta.3"), else nothing. The
-# release's tag has to match: v1.2.0-beta.3 (build.yml sees to it).
-set(VCDPLAYER_PRERELEASE "beta.3")
+# What comes after the number until it's final, like "beta.3", else nothing.
+# The release's tag has to match, like v1.2.0-beta.3 (build.yml sees to it).
+set(VCDPLAYER_PRERELEASE "")
 if(VCDPLAYER_PRERELEASE)
     set(VCDPLAYER_FULL_VERSION "${PROJECT_VERSION}-${VCDPLAYER_PRERELEASE}")
 else()

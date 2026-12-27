@@ -3,13 +3,101 @@
 Notable changes to VCD Player, release by release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v1.2.0] - 2026-12-27
+
+Video CDs play straight from a CD/DVD drive now, not just from their
+images. That part is new and has mostly been tried on virtual drives so
+far: if yours gives trouble, please open an issue.
+
+This is everything that has changed since v1.1.0, the betas included.
+
+### Added
+
+- **File > Open from drive**: a disc in a CD/DVD drive plays with its
+  menus, resume and disc information, like an image. Scratches are passed
+  over, as a hardware player does, and for the next disc it's enough to
+  put it in and press Play. The Flatpak has device access for this, and
+  building VCD Player now takes libcdio (or `-DVCDPLAYER_CD_DRIVES=OFF`).
+- When a disc goes missing in the middle of a video (taken out, or on a
+  disk that was unplugged), playback stops and says so, and Play offers to
+  go on from there once it's back.
+- More discs and images play:
+  - Video CD 1.0 discs (tracks named `MUSICnn.DAT`);
+  - discs whose chapters or menus can't be read, or lead nowhere: their
+    videos play one after the other;
+  - whole-disc images whose `.cue` lists just `TRACK 01`;
+  - images whose `.bin` was renamed, or is in a folder;
+  - `.cue` files with an unquoted file name, with a `POSTGAP`, or saved in
+    Windows' code page.
+
+### Changed
+
+- Menus and play lists follow the disc more closely:
+  - a menu's clip whose loop count is 0 repeats until you choose, instead
+    of freezing on its last frame after the first time;
+  - a play list waits after each of its items, as slide shows need;
+  - nothing goes on by itself under Pause.
+- An item that can't be read is skipped, instead of leaving the player on
+  a black screen, and a menu without its picture stays open to choose
+  from.
+- Without menus, playback goes on past tracks the `.cue` leaves out, and
+  starts from the first one there is.
+- A remote key that is held down counts once: it used to choose again in
+  the menu that the first choice led to. Volume and zoom still go on.
+- The digits work with Shift, as on a French keyboard.
+- The remote panel's center ▶ ⏸ button can pause, too.
+- Full screen is edge to edge on black, without the window's margins.
+- Yes, No and OK are in Italian, too, when the program is.
 
 ### Fixed
 
+- Playback:
+  - small still pictures (a plain screen, a line of text) weren't shown,
+    and the menu they belong to was black;
+  - discs that measure their menus in another unit than usual were
+    misread;
+  - the old video went on playing behind a menu that has no picture, under
+    "End of disc", or when another disc was opened;
+  - a key pressed just as an item ended could skip the one it chose, and a
+    digit typed just before a menu of ten choices or more timed out was
+    lost;
+  - a disc that ends in a play list or a clip stayed on "Playing", and
+    Play did nothing; Prev after the end of a disc without menus still
+    showed "End of disc".
+- Opening something that isn't a `.cue` (the `.bin`, for one) read all of
+  it into memory, and could crash.
+- Recent discs on a disk that isn't plugged in were forgotten, and so was
+  the place in a video if the window was closed while it was being opened.
+- "CPU upscaling (sharpen)" did nothing.
+- The picture was coarse after moving the window to a screen with another
+  scale.
+- The arrow keys stopped working as remote keys after a click on the
+  remote panel or the seek bar.
+- Full screen:
+  - Escape didn't leave it after opening a menu from the keyboard;
+  - going into it by the window manager's own shortcut left the menus and
+    the panel showing;
+  - a maximized window came back smaller from it, and quitting in it made
+    the next launch start in it with the menus showing.
+- A long disc name pushed half of the remote panel out of sight.
+- The menu bar kept its colours when the system switched between light and
+  dark, and the times by the progress bar were hard to read in light.
+- "Screenshot saved" showed whether or not one was, and left an empty
+  strip at the bottom of the window.
+- The panel's status line stayed in the old language after switching.
+- Disc information showed Video CD 1.1 as 1.0, and stray characters after
+  names padded with zeros.
 - Escape and the X in the title bar didn't close About.
-- Linux with X11: a remote key that is held down still counted twice at
-  times.
+- `DISC.CUE`, in capitals, didn't show in GNOME's open dialog.
+- Linux: the desktop's media widget lost count after a seek, docks showed
+  a generic icon, and the window could freeze for seconds when playback
+  started, waiting for the desktop to keep the screen on.
+- Packages:
+  - the `.deb` couldn't be installed on Debian 13 and later Ubuntus;
+  - Windows: menus and dialogs looked like Windows 95's, and uninstalling
+    took `.cue` files away from the program they had belonged to;
+  - the Flatpak couldn't be installed unless Flathub was set up already.
+- Building on macOS failed to link with Homebrew's mpv 0.42.
 
 ## [v1.2.0-beta.3] - 2026-12-27
 
