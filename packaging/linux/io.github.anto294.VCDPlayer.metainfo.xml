@@ -4,8 +4,8 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>VCD Player</name>
-  <summary>Play Video CD disc images with their menus</summary>
-  <summary xml:lang="it">Riproduci le immagini dei Video CD con i loro menu</summary>
+  <summary>Play Video CDs and their disc images, menus included</summary>
+  <summary xml:lang="it">Riproduci i Video CD e le loro immagini disco, menu compresi</summary>
   <developer id="io.github.anto294">
     <name>anto294</name>
   </developer>
